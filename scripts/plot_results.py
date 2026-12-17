@@ -32,20 +32,24 @@ def render_with_svg(times_h, data, out_png: Path):
     def map_y(val, y0, y1, vmin, vmax):
         return y0 - (val - vmin) / max(1e-9, vmax - vmin) * (y0 - y1)
 
-    def polyline(xs, ys, x0, x1, y0, y1, xmin, xmax, ymin, ymax, color, width=2.6, dash="", marker="circle"):
+    def polyline(xs, ys, x0, x1, y0, y1, xmin, xmax, ymin, ymax, color, width=2.6, dash="", marker="circle", opacity=1.0, open_marker=False):
         pts = [(map_x(x, x0, x1, xmin, xmax), map_y(y, y0, y1, ymin, ymax)) for x, y in zip(xs, ys)]
         pt_str = " ".join(f"{px:.1f},{py:.1f}" for px, py in pts)
         dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
-        parts = [f'<polyline fill="none" stroke="{color}" stroke-width="{width}"{dash_attr} points="{pt_str}"/>']
+        op_attr = f' stroke-opacity="{opacity:.2f}"' if opacity < 1.0 else ""
+        parts = [f'<polyline fill="none" stroke="{color}" stroke-width="{width}"{dash_attr}{op_attr} stroke-linecap="round" points="{pt_str}"/>']
+        fill_c = "white" if open_marker else color
+        stroke_c = color if open_marker else "white"
+        stroke_w = "1.8" if open_marker else "0.9"
         for px, py in pts:
             if marker == "circle":
-                parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.6" fill="{color}" stroke="white" stroke-width="0.9"/>')
+                parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.8" fill="{fill_c}" stroke="{stroke_c}" stroke-width="{stroke_w}"/>')
             elif marker == "square":
-                parts.append(f'<rect x="{px-3.0:.1f}" y="{py-3.0:.1f}" width="6.0" height="6.0" fill="{color}" stroke="white" stroke-width="0.9"/>')
+                parts.append(f'<rect x="{px-3.0:.1f}" y="{py-3.0:.1f}" width="6.0" height="6.0" fill="{fill_c}" stroke="{stroke_c}" stroke-width="{stroke_w}"/>')
             elif marker == "triangle":
-                parts.append(f'<polygon points="{px:.1f},{py-4.2:.1f} {px-3.8:.1f},{py+3.2:.1f} {px+3.8:.1f},{py+3.2:.1f}" fill="{color}" stroke="white" stroke-width="0.9"/>')
+                parts.append(f'<polygon points="{px:.1f},{py-4.2:.1f} {px-3.8:.1f},{py+3.2:.1f} {px+3.8:.1f},{py+3.2:.1f}" fill="{fill_c}" stroke="{stroke_c}" stroke-width="{stroke_w}"/>')
             elif marker == "diamond":
-                parts.append(f'<polygon points="{px:.1f},{py-4.2:.1f} {px+3.8:.1f},{py:.1f} {px:.1f},{py+4.2:.1f} {px-3.8:.1f},{py:.1f}" fill="{color}" stroke="white" stroke-width="0.9"/>')
+                parts.append(f'<polygon points="{px:.1f},{py-4.4:.1f} {px+4.0:.1f},{py:.1f} {px:.1f},{py+4.4:.1f} {px-4.0:.1f},{py:.1f}" fill="{fill_c}" stroke="{stroke_c}" stroke-width="{stroke_w}"/>')
         return "\n".join(parts)
 
     def panel_axes(x0, x1, y0, y1, title, xlabel, ylabel_l, ylabel_r, color_l, color_r,
@@ -135,17 +139,18 @@ def render_with_svg(times_h, data, out_png: Path):
             0.0, 240.0, [0, 40, 80, 120, 160, 200, 240],
         ),
         polyline(times_h, data["single_esc_tumor"], cx0, cx1, cy0, cy1, 0.0, tmax, 0.0, 240.0, "#64748b", width=2.2, dash="6,4", marker="square"),
-        polyline(times_h, data["tandem_tumor"], cx0, cx1, cy0, cy1, 0.0, tmax, 0.0, 240.0, "#0d9488", width=2.6, marker="circle"),
+        polyline(times_h, data["tandem_tumor"], cx0, cx1, cy0, cy1, 0.0, tmax, 0.0, 240.0, "#0d9488", width=6.0, marker="circle", opacity=0.45),
         polyline(times_h, data["pdl1_untreated_tumor"], cx0, cx1, cy0, cy1, 0.0, tmax, 0.0, 240.0, "#c026d3", width=2.2, dash="5,4", marker="triangle"),
-        polyline(times_h, data["pdl1_rescue_tumor"], cx0, cx1, cy0, cy1, 0.0, tmax, 0.0, 240.0, "#16a34a", width=2.6, marker="diamond"),
-        f'<rect x="{cx0+10}" y="{cy1+8}" width="256" height="80" rx="4" fill="white" fill-opacity="0.92" stroke="#d0d7de"/>',
+        polyline(times_h, data["pdl1_rescue_tumor"], cx0, cx1, cy0, cy1, 0.0, tmax, 0.0, 240.0, "#15803d", width=2.4, dash="4,3", marker="diamond", open_marker=True),
+        f'<rect x="{cx0+10}" y="{cy1+8}" width="260" height="80" rx="4" fill="white" fill-opacity="0.92" stroke="#d0d7de"/>',
         f'<line x1="{cx0+18}" y1="{cy1+23}" x2="{cx0+38}" y2="{cy1+23}" stroke="#64748b" stroke-width="2.2" stroke-dasharray="6,4"/>',
         f'<text x="{cx0+45}" y="{cy1+27}" font-size="11" fill="#24292f">Single-target (AgA-low escape)</text>',
-        f'<line x1="{cx0+18}" y1="{cy1+41}" x2="{cx0+38}" y2="{cy1+41}" stroke="#0d9488" stroke-width="2.6"/>',
+        f'<line x1="{cx0+18}" y1="{cy1+41}" x2="{cx0+38}" y2="{cy1+41}" stroke="#0d9488" stroke-width="5.5" stroke-opacity="0.45"/>',
         f'<text x="{cx0+45}" y="{cy1+45}" font-size="11" fill="#24292f">Tandem OR-gate (AgA OR AgB)</text>',
         f'<line x1="{cx0+18}" y1="{cy1+59}" x2="{cx0+38}" y2="{cy1+59}" stroke="#c026d3" stroke-width="2.2" stroke-dasharray="5,4"/>',
         f'<text x="{cx0+45}" y="{cy1+63}" font-size="11" fill="#24292f">PD-L1-high (untreated, exh=0.98)</text>',
-        f'<line x1="{cx0+18}" y1="{cy1+77}" x2="{cx0+38}" y2="{cy1+77}" stroke="#16a34a" stroke-width="2.6"/>',
+        f'<line x1="{cx0+18}" y1="{cy1+77}" x2="{cx0+38}" y2="{cy1+77}" stroke="#15803d" stroke-width="2.4" stroke-dasharray="4,3"/>',
+        f'<polygon points="{cx0+28},{cy1+73} {cx0+32},{cy1+77} {cx0+28},{cy1+81} {cx0+24},{cy1+77}" fill="white" stroke="#15803d" stroke-width="1.6"/>',
         f'<text x="{cx0+45}" y="{cy1+81}" font-size="11" fill="#24292f">PD-L1-high + anti-PD-1 (exh=0.32)</text>',
         "</svg>",
     ]

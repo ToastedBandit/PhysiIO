@@ -15,6 +15,7 @@ output/
 *.jpg
 *.mp4
 *.gif
+!docs/assets/*.gif
 *.mat
 ALL_CITATIONS.txt
 *-backup.*

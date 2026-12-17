@@ -150,6 +150,62 @@ const PairBinding* find_first_binding_for_effector( int effector_type_id )
 	return NULL;
 }
 
+const PairBinding* find_dual_target_binding_for_target( int target_type_id )
+{
+	for( size_t i = 0; i < g_bindings.size(); i++ )
+	{
+		if( g_bindings[i].target_type_id == target_type_id && g_bindings[i].cfg.dual_target_enabled )
+		{
+			return &g_bindings[i];
+		}
+	}
+	return find_first_binding_for_target( target_type_id );
+}
+
+const PairBinding* find_checkpoint_binding_for_target( int target_type_id )
+{
+	for( size_t i = 0; i < g_bindings.size(); i++ )
+	{
+		if( g_bindings[i].target_type_id == target_type_id && g_bindings[i].cfg.checkpoint_enabled )
+		{
+			return &g_bindings[i];
+		}
+	}
+	return find_first_binding_for_target( target_type_id );
+}
+
+const PairBinding* find_cytokine_binding_for_target( int target_type_id )
+{
+	for( size_t i = 0; i < g_bindings.size(); i++ )
+	{
+		if( g_bindings[i].target_type_id == target_type_id &&
+		    g_bindings[i].cfg.cytokine_feedback_enabled &&
+		    g_bindings[i].idx_ifn_gamma >= 0 )
+		{
+			return &g_bindings[i];
+		}
+	}
+	return NULL;
+}
+
+double min_kill_threshold_for_target( int target_type_id, double fallback )
+{
+	bool found = false;
+	double min_thresh = fallback;
+	for( size_t i = 0; i < g_bindings.size(); i++ )
+	{
+		if( g_bindings[i].target_type_id == target_type_id )
+		{
+			if( !found || g_bindings[i].cfg.tumor_damage_kill_threshold < min_thresh )
+			{
+				min_thresh = g_bindings[i].cfg.tumor_damage_kill_threshold;
+				found = true;
+			}
+		}
+	}
+	return min_thresh;
+}
+
 double sample_local_density( PhysiCell::Cell* pCell, int substrate_idx )
 {
 	if( pCell == NULL || substrate_idx < 0 )
@@ -508,29 +564,36 @@ void initialize_target_cell( PhysiCell::Cell* pCell )
 	if( pCell == NULL )
 	{ return; }
 
-	const PairBinding* pB = find_first_binding_for_target( pCell->type );
-	const PairConfig& cfg = (pB != NULL) ? pB->cfg : g_default_config;
+	// When multiple effector pairs share this target cell type, resolve each
+	// feature's distribution from the binding that enables it (falling back to primary).
+	const PairBinding* pPrimary = find_first_binding_for_target( pCell->type );
+	const PairBinding* pDual = find_dual_target_binding_for_target( pCell->type );
+	const PairBinding* pCheckpoint = find_checkpoint_binding_for_target( pCell->type );
 
-	double antigen_a = cfg.tumor_antigen_mean;
-	if( cfg.tumor_antigen_std > 0.0 )
-	{
-		antigen_a = PhysiCell::NormalRandom( cfg.tumor_antigen_mean, cfg.tumor_antigen_std );
-	}
-	antigen_a = clamp_range( antigen_a, cfg.tumor_antigen_min, cfg.tumor_antigen_max );
+	const PairConfig& cfg_a = (pPrimary != NULL) ? pPrimary->cfg : g_default_config;
+	const PairConfig& cfg_b = (pDual != NULL) ? pDual->cfg : cfg_a;
+	const PairConfig& cfg_cp = (pCheckpoint != NULL) ? pCheckpoint->cfg : cfg_a;
 
-	double antigen_b = cfg.tumor_antigen_b_mean;
-	if( cfg.tumor_antigen_b_std > 0.0 )
+	double antigen_a = cfg_a.tumor_antigen_mean;
+	if( cfg_a.tumor_antigen_std > 0.0 )
 	{
-		antigen_b = PhysiCell::NormalRandom( cfg.tumor_antigen_b_mean, cfg.tumor_antigen_b_std );
+		antigen_a = PhysiCell::NormalRandom( cfg_a.tumor_antigen_mean, cfg_a.tumor_antigen_std );
 	}
-	antigen_b = clamp_range( antigen_b, cfg.tumor_antigen_b_min, cfg.tumor_antigen_b_max );
+	antigen_a = clamp_range( antigen_a, cfg_a.tumor_antigen_min, cfg_a.tumor_antigen_max );
 
-	double pd_l1 = cfg.tumor_pd_l1_mean;
-	if( cfg.tumor_pd_l1_std > 0.0 )
+	double antigen_b = cfg_b.tumor_antigen_b_mean;
+	if( cfg_b.tumor_antigen_b_std > 0.0 )
 	{
-		pd_l1 = PhysiCell::NormalRandom( cfg.tumor_pd_l1_mean, cfg.tumor_pd_l1_std );
+		antigen_b = PhysiCell::NormalRandom( cfg_b.tumor_antigen_b_mean, cfg_b.tumor_antigen_b_std );
 	}
-	pd_l1 = clamp_range( pd_l1, cfg.tumor_pd_l1_min, cfg.tumor_pd_l1_max );
+	antigen_b = clamp_range( antigen_b, cfg_b.tumor_antigen_b_min, cfg_b.tumor_antigen_b_max );
+
+	double pd_l1 = cfg_cp.tumor_pd_l1_mean;
+	if( cfg_cp.tumor_pd_l1_std > 0.0 )
+	{
+		pd_l1 = PhysiCell::NormalRandom( cfg_cp.tumor_pd_l1_mean, cfg_cp.tumor_pd_l1_std );
+	}
+	pd_l1 = clamp_range( pd_l1, cfg_cp.tumor_pd_l1_min, cfg_cp.tumor_pd_l1_max );
 
 	int idx_a = pCell->custom_data.find_variable_index( "antigen_level" );
 	int idx_b = pCell->custom_data.find_variable_index( "antigen_b_level" );
@@ -540,6 +603,7 @@ void initialize_target_cell( PhysiCell::Cell* pCell )
 	if( idx_b != -1 ) { pCell->custom_data[idx_b] = antigen_b; }
 	if( idx_pdl1 != -1 ) { pCell->custom_data[idx_pdl1] = pd_l1; }
 
+	// Sync immunogenicities[effector_def_index] for EVERY registered effector pair targeting this type
 	sync_target_immunogenicities( pCell, antigen_a, antigen_b );
 }
 
@@ -596,9 +660,6 @@ void target_phenotype_function( PhysiCell::Cell* pCell, PhysiCell::Phenotype& ph
 	if( phenotype.death.dead == true )
 	{ return; }
 
-	const PairBinding* pB = find_first_binding_for_target( pCell->type );
-	const PairConfig& cfg = (pB != NULL) ? pB->cfg : g_default_config;
-
 	int idx_a = pCell->custom_data.find_variable_index( "antigen_level" );
 	int idx_b = pCell->custom_data.find_variable_index( "antigen_b_level" );
 	int idx_pdl1 = pCell->custom_data.find_variable_index( "pd_l1_level" );
@@ -611,18 +672,22 @@ void target_phenotype_function( PhysiCell::Cell* pCell, PhysiCell::Phenotype& ph
 	sync_target_immunogenicities( pCell, antigen_a, antigen_b );
 
 	// v0.2: Adaptive immune resistance — local IFN-gamma upregulates tumor PD-L1
-	if( idx_pdl1 != -1 && pB != NULL && cfg.cytokine_feedback_enabled && pB->idx_ifn_gamma >= 0 )
+	// if any registered effector pair for this target enables cytokine feedback.
+	const PairBinding* pCyto = find_cytokine_binding_for_target( pCell->type );
+	if( idx_pdl1 != -1 && pCyto != NULL )
 	{
+		const PairConfig& ccfg = pCyto->cfg;
 		double pd_l1 = clamp_unit( pCell->custom_data[idx_pdl1] );
-		double ifng = sample_local_density( pCell, pB->idx_ifn_gamma );
-		double hill_ifng = ifng / ( cfg.ifn_gamma_half_max + ifng );
-		double d_pdl1 = ( cfg.ifn_gamma_pd_l1_upregulation_rate * hill_ifng * ( 1.0 - pd_l1 )
-			- cfg.pd_l1_decay_rate * std::max( 0.0, pd_l1 - cfg.tumor_pd_l1_mean ) ) * dt;
+		double ifng = sample_local_density( pCell, pCyto->idx_ifn_gamma );
+		double hill_ifng = ifng / ( ccfg.ifn_gamma_half_max + ifng );
+		double d_pdl1 = ( ccfg.ifn_gamma_pd_l1_upregulation_rate * hill_ifng * ( 1.0 - pd_l1 )
+			- ccfg.pd_l1_decay_rate * std::max( 0.0, pd_l1 - ccfg.tumor_pd_l1_mean ) ) * dt;
 		pCell->custom_data[idx_pdl1] = clamp_unit( pd_l1 + d_pdl1 );
 	}
 
-	// Fallback lethal-damage check
-	if( phenotype.cell_integrity.damage >= cfg.tumor_damage_kill_threshold )
+	// Fallback lethal-damage check using the minimum threshold across all bound pairs
+	double kill_threshold = min_kill_threshold_for_target( pCell->type, g_default_config.tumor_damage_kill_threshold );
+	if( phenotype.cell_integrity.damage >= kill_threshold )
 	{
 		int apoptosis_idx = phenotype.death.find_death_model_index( PhysiCell::PhysiCell_constants::apoptosis_death_model );
 		if( apoptosis_idx != -1 )
@@ -643,8 +708,10 @@ void target_division_function( PhysiCell::Cell* pParent, PhysiCell::Cell* pDaugh
 	if( pParent == NULL || pDaughter == NULL )
 	{ return; }
 
-	const PairBinding* pB = find_first_binding_for_target( pParent->type );
-	const PairConfig& cfg = (pB != NULL) ? pB->cfg : g_default_config;
+	const PairBinding* pPrimary = find_first_binding_for_target( pParent->type );
+	const PairBinding* pDual = find_dual_target_binding_for_target( pParent->type );
+	const PairConfig& cfg_a = (pPrimary != NULL) ? pPrimary->cfg : g_default_config;
+	const PairConfig& cfg_b = (pDual != NULL) ? pDual->cfg : cfg_a;
 
 	int idx_a_p = pParent->custom_data.find_variable_index( "antigen_level" );
 	int idx_a_d = pDaughter->custom_data.find_variable_index( "antigen_level" );
@@ -652,9 +719,9 @@ void target_division_function( PhysiCell::Cell* pParent, PhysiCell::Cell* pDaugh
 	if( idx_a_p != -1 && idx_a_d != -1 )
 	{
 		inherited_a = clamp_unit( pParent->custom_data[idx_a_p] );
-		if( PhysiCell::UniformRandom() < cfg.antigen_mutation_probability )
+		if( PhysiCell::UniformRandom() < cfg_a.antigen_mutation_probability )
 		{
-			inherited_a = clamp_unit( inherited_a - cfg.antigen_downregulation_step );
+			inherited_a = clamp_unit( inherited_a - cfg_a.antigen_downregulation_step );
 		}
 		pDaughter->custom_data[idx_a_d] = inherited_a;
 	}
@@ -666,9 +733,9 @@ void target_division_function( PhysiCell::Cell* pParent, PhysiCell::Cell* pDaugh
 	if( idx_b_p != -1 && idx_b_d != -1 )
 	{
 		inherited_b = clamp_unit( pParent->custom_data[idx_b_p] );
-		if( PhysiCell::UniformRandom() < cfg.antigen_b_mutation_probability )
+		if( PhysiCell::UniformRandom() < cfg_b.antigen_b_mutation_probability )
 		{
-			inherited_b = clamp_unit( inherited_b - cfg.antigen_b_downregulation_step );
+			inherited_b = clamp_unit( inherited_b - cfg_b.antigen_b_downregulation_step );
 		}
 		pDaughter->custom_data[idx_b_d] = inherited_b;
 	}
@@ -878,11 +945,13 @@ std::vector<std::string> coloring_function( PhysiCell::Cell* pCell )
 
 	if( find_first_binding_for_target( pCell->type ) != NULL )
 	{
+		// Tumor cells: light gray (antigen=0 escape) -> bright crimson red (antigen=1)
 		int idx = pCell->custom_data.find_variable_index( "antigen_level" );
-		double antigen = (idx != -1) ? clamp_unit( pCell->custom_data[idx] ) : 0.5;
-		int r = (int) std::round( 255.0 * ( 1.0 - antigen ) );
-		int b = (int) std::round( 255.0 * antigen );
-		std::string color = "rgb(" + std::to_string( r ) + ",60," + std::to_string( b ) + ")";
+		double a = (idx != -1) ? clamp_unit( pCell->custom_data[idx] ) : 0.5;
+		int r = (int) std::round( 205.0 + 15.0 * a );
+		int g = (int) std::round( 210.0 * ( 1.0 - a ) + 45.0 * a );
+		int b = (int) std::round( 218.0 * ( 1.0 - a ) + 55.0 * a );
+		std::string color = "rgb(" + std::to_string( r ) + "," + std::to_string( g ) + "," + std::to_string( b ) + ")";
 		out[0] = color;
 		out[2] = color;
 		return out;
@@ -890,11 +959,13 @@ std::vector<std::string> coloring_function( PhysiCell::Cell* pCell )
 
 	if( find_first_binding_for_effector( pCell->type ) != NULL )
 	{
+		// CAR-T cells: cyan (exhaustion=0) -> orange (exhaustion=1)
 		int idx = pCell->custom_data.find_variable_index( "exhaustion" );
 		double exh = (idx != -1) ? clamp_unit( pCell->custom_data[idx] ) : 0.0;
-		int g = (int) std::round( 220.0 * ( 1.0 - exh ) );
-		int r = (int) std::round( 180.0 * exh + 40.0 );
-		std::string color = "rgb(" + std::to_string( r ) + "," + std::to_string( g ) + ",40)";
+		int r = (int) std::round( 245.0 * exh );
+		int g = (int) std::round( 195.0 * ( 1.0 - exh ) + 130.0 * exh );
+		int b = (int) std::round( 225.0 * ( 1.0 - exh ) + 20.0 * exh );
+		std::string color = "rgb(" + std::to_string( r ) + "," + std::to_string( g ) + "," + std::to_string( b ) + ")";
 		out[0] = color;
 		out[2] = color;
 		return out;

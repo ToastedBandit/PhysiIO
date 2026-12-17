@@ -1,11 +1,16 @@
-# PhysiIO (`v0.2`)
+# PhysiIO (`v0.2.1`)
 
 A reusable, library-first **immuno-oncology module** for [PhysiCell](https://github.com/MathCancer/PhysiCell) — modeled after the `PhysiBoSS` / `PhysiMeSS` / `PhysiPKPD` addon convention — implementing **CAR-T functional exhaustion**, **antigen-driven clonal expansion**, **tumor antigen escape**, **dual-target (`OR`-gate) tandem CAR-T**, **PD-1/PD-L1 checkpoint blockade**, and **`IFN-gamma` / `IL-2` cytokine feedback**.
 
 Built with **zero core-engine edits** (`core/`, `BioFVM/`, and the root `Makefile` remain untouched) and architected around **per-pair `(target, effector)` binding** under `namespace PhysiIO` so a single simulation can register multiple distinct effector/target pairs or promote cleanly into `PhysiCell/addons/PhysiIO/`.
 
 ![PhysiIO v0.2 summary: antigen escape, CAR-T clonal expansion, dual-target escape resistance, and anti-PD-1 checkpoint rescue](docs/assets/v0.2_summary.png)
-*Left: CAR-T clears high-antigen tumor cells while antigen-low escape clones survive (blue vs. gray control; red = mean antigen). Center: Antigen engagement drives a 2.3x CAR-T clonal expansion wave (purple vs. flat gray control) alongside progressive exhaustion (orange). Right: v0.2 tandem OR-gate CAR-T clears Antigen-A-low escape tumors (teal vs. dashed slate), and anti-PD-1 rescues exhaustion and tumor clearance against PD-L1-high tumors (green vs. dashed magenta).*
+*Left: CAR-T clears high-antigen tumor cells while antigen-low escape clones survive (blue vs. gray control; red = mean antigen). Center: Antigen engagement drives a 2.3x CAR-T clonal expansion wave (purple vs. flat gray control) alongside progressive exhaustion (orange). Right: v0.2 tandem OR-gate CAR-T clears Antigen-A-low escape tumors (translucent teal vs. dashed slate), and anti-PD-1 rescues exhaustion and tumor clearance against PD-L1-high tumors (dashed green with open diamonds vs. dashed magenta).*
+
+<p align="center">
+  <img src="docs/assets/physi_io_demo.gif" alt="2D spatial simulation of CAR-T killing, exhaustion, and tumor antigen escape" width="460"/>
+</p>
+<p align="center"><em>2D spatial demo (12 h): high-antigen tumor cells (bright red) are rapidly cleared by infiltrating CAR-T cells (cyan -> orange as exhaustion rises), leaving pale-gray antigen-negative escape clones behind.</em></p>
 
 ---
 
@@ -86,7 +91,8 @@ PhysiIO/
 ├── docs/
 │   ├── ARCHITECTURE.md                             # Per-pair registry, OpenMP safety, MultiCellDS alignment
 │   └── assets/
-│       └── v0.2_summary.png                        # 3-panel v0.2 summary figure
+│       ├── v0.2_summary.png                        # 3-panel v0.2 summary figure
+│       └── physi_io_demo.gif                       # 2D spatial demo animation (< 500 KB)
 ├── config/
 │   ├── PhysiCell_settings.xml                      # Fast 12-hour Accelerated Verification Regime (CI/tests)
 │   └── PhysiCell_settings_physiological.xml        # 5-day physiological myeloma / CAR-T preset
@@ -96,9 +102,10 @@ PhysiIO/
 │   ├── custom.h                                    # Thin PhysiCell project header
 │   └── custom.cpp                                  # Thin scene wrapper delegating to PhysiIO
 ├── scripts/
-│   └── plot_results.py                             # Reproduces docs/assets/v0.2_summary.png
+│   ├── plot_results.py                             # Reproduces docs/assets/v0.2_summary.png
+│   └── make_demo_gif.py                            # Reproduces docs/assets/physi_io_demo.gif
 ├── tests/
-│   └── verify_physi_io.py                          # Stdlib-only 6-test verification suite (incl. 4-thread OpenMP)
+│   └── verify_physi_io.py                          # Stdlib-only 7-test verification suite (incl. 4-thread OpenMP)
 ├── main.cpp                                        # Standard PhysiCell entrypoint (make load compatible)
 └── Makefile                                        # Builds custom.o + physi_io.o
 ```
@@ -125,10 +132,11 @@ make -j4
 ./project ./config/PhysiCell_settings_physiological.xml
 ```
 
-### 3. Run the 6-Test Verification Suite & Regenerate Plot
+### 3. Run the 7-Test Verification Suite & Regenerate Visuals
 ```bash
 python3 user_projects/PhysiIO/tests/verify_physi_io.py
 python3 user_projects/PhysiIO/scripts/plot_results.py
+python3 user_projects/PhysiIO/scripts/make_demo_gif.py
 ```
 
 ### 4. Clean Up Parent PhysiCell Repo (Optional)
@@ -174,16 +182,17 @@ make reset && make data-cleanup
 
 ## Automated Verification Suite (`tests/verify_physi_io.py`)
 
-All 6 tests run deterministically (`seed = 42`) with zero third-party Python dependencies:
+All 7 tests run deterministically (`seed = 42`) with zero third-party Python dependencies:
 
-| Test | Status | v0.2 Metrics |
+| Test | Status | v0.2.1 Metrics |
 | --- | --- | --- |
 | **1. Antigen escape (1 thread)** | **PASS** | Live tumor: `120 -> 15`; mean `antigen_level`: `0.5218 -> 0.0000` (`delta = -0.5218`) |
 | **2. CAR-T exhaustion & clonal expansion** | **PASS** | Kills: `112`; CAR-T count: `40 -> 92` (`2.30x` vs control `42`); exhaustion: `0.0000 -> 0.3136 (mid) -> 0.2511`; `effective_attack_rate`: `-25.1%` |
 | **3. Antigen-negative control** | **PASS** | `antigen_level = 0.0000`; live tumor: `120 -> 266`; kills: `0`; exhaustion: `0.0000` |
-| **4. OpenMP smoke test (`4 threads`)** | **PASS** | Zero crashes/NaNs/out-of-range states; tumor `120 -> 13`; kills `110`; exhaustion `0.2706` |
+| **4. OpenMP smoke test (`4 threads`)** | **PASS** | Zero crashes/NaNs/out-of-range states; tumor `120 -> 20`; kills `111`; exhaustion `0.2547` |
 | **5. Dual-target OR-gate escape resistance** | **PASS** | Single-target (AgA-low): `203` tumor (`44` kills) vs Tandem OR-gate: `0` tumor (`121` kills) |
 | **6. Checkpoint blockade (anti-PD-1) rescue** | **PASS** | Untreated PD-L1-high: `15` tumor, exhaustion `0.9775` vs `+ anti-PD-1`: `0` tumor, exhaustion `0.3176` |
+| **7. Cytokine feedback (`IFN-gamma` + `IL-2`)** | **PASS** | Feedback OFF: `pd_l1 = 0.1500`, CAR-T `50` vs Feedback ON: `pd_l1 = 0.3000` (peak `0.3331`), CAR-T `64` |
 
 ---
 

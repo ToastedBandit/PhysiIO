@@ -14,6 +14,8 @@ asserts six emergent and integrity checks:
      Antigen-B-high tumor that escapes single-antigen CAR-T.
   6. Checkpoint blockade rescue: anti-PD-1 against PD-L1-high tumors reduces
      CAR-T exhaustion and improves tumor clearance vs untreated PD-L1-high control.
+  7. Cytokine feedback loop (IFN-gamma + IL-2): active CAR-T engagement upregulates
+     tumor pd_l1_level via local IFN-gamma and boosts CAR-T expansion via local IL-2.
 """
 
 import glob
@@ -314,6 +316,33 @@ def main():
             omp_threads=1,
         )
 
+        print("Running Scenario F (Cytokine feedback loop: IFN-gamma PD-L1 induction + IL-2 CAR-T boost)...")
+        cyto_common = {
+            "checkpoint_enabled": True,
+            "anti_pd1_global_concentration": 5.0,
+            "tumor_pd_l1_mean": 0.15,
+            "tumor_pd_l1_std": 0.0,
+            "car_t_activation_proliferation_boost": 0.0005,
+            "car_t_il2_secretion_rate": 10.0,
+            "ifn_gamma_pd_l1_upregulation_rate": 0.008,
+            "il2_proliferation_boost": 0.008,
+            "il2_half_max": 0.05,
+        }
+        _, cyto_off_series, cyto_off_final = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**cyto_common, "cytokine_feedback_enabled": False},
+            work_dir=tmp_path / "cyto_off",
+            omp_threads=1,
+        )
+        _, cyto_on_series, cyto_on_final = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**cyto_common, "cytokine_feedback_enabled": True},
+            work_dir=tmp_path / "cyto_on",
+            omp_threads=1,
+        )
+
     # --- Test 1: Antigen escape ---
     antigen_drop = base_init["mean_tumor_antigen"] - base_final["mean_tumor_antigen"]
     t1_pass = (
@@ -425,7 +454,24 @@ def main():
         f"kills = {int(round(pdl1_anti_pd1['total_car_t_kills']))}"
     )
 
-    print(f"\nOverall: {'ALL 6 TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")
+    # --- Test 7: Cytokine feedback loop (IFN-gamma + IL-2) ---
+    cyto_off_pdl1_peak = max(s["mean_tumor_pd_l1"] for s in cyto_off_series if not math.isnan(s["mean_tumor_pd_l1"]))
+    cyto_on_pdl1_peak = max(s["mean_tumor_pd_l1"] for s in cyto_on_series if not math.isnan(s["mean_tumor_pd_l1"]))
+    t7_pass = (
+        cyto_on_pdl1_peak > cyto_off_pdl1_peak + 0.05
+        and cyto_on_final["mean_tumor_pd_l1"] > cyto_off_final["mean_tumor_pd_l1"] + 0.05
+        and cyto_on_final["live_car_t_count"] > cyto_off_final["live_car_t_count"]
+    )
+    all_passed = all_passed and t7_pass
+    print(
+        f"\n[{'PASS' if t7_pass else 'FAIL'}] Test 7 (Cytokine feedback loop — IFN-gamma + IL-2):\n"
+        f"  Cytokine feedback OFF: mean tumor pd_l1 = {cyto_off_final['mean_tumor_pd_l1']:.4f} (peak {cyto_off_pdl1_peak:.4f}), "
+        f"live CAR-T = {cyto_off_final['live_car_t_count']}\n"
+        f"  Cytokine feedback ON:  mean tumor pd_l1 = {cyto_on_final['mean_tumor_pd_l1']:.4f} (peak {cyto_on_pdl1_peak:.4f}), "
+        f"live CAR-T = {cyto_on_final['live_car_t_count']}"
+    )
+
+    print(f"\nOverall: {'ALL 7 TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")
     sys.exit(0 if all_passed else 1)
 
 
