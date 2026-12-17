@@ -199,3 +199,6 @@ All 7 tests run deterministically (`seed = 42`) with zero third-party Python dep
 ## Roadmap
 - **v0.3:** 3D tumor-spheroid infiltration benchmarks, C++ unit tests, and API refinements from community feedback.
 - **v1.0:** Stable public API and formal promotion into `PhysiCell/addons/PhysiIO/` with CMake/Makefile integration.
+
+## License
+`PhysiIO` is released under the [BSD 3-Clause License](LICENSE), matching PhysiCell's own license.
