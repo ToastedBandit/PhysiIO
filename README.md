@@ -1,6 +1,6 @@
 # PhysiIO (`v0.2.1`)
 
-A reusable, library-first **immuno-oncology module** for [PhysiCell](https://github.com/MathCancer/PhysiCell) — modeled after the `PhysiBoSS` / `PhysiMeSS` / `PhysiPKPD` addon convention — implementing **CAR-T functional exhaustion**, **antigen-driven clonal expansion**, **tumor antigen escape**, **dual-target (`OR`-gate) tandem CAR-T**, **PD-1/PD-L1 checkpoint blockade**, and **`IFN-gamma` / `IL-2` cytokine feedback**.
+A reusable, library-first **immuno-oncology module** for [PhysiCell](https://github.com/MathCancer/PhysiCell) - modeled after the `PhysiBoSS` / `PhysiMeSS` / `PhysiPKPD` addon convention - implementing **CAR-T functional exhaustion**, **antigen-driven clonal expansion**, **tumor antigen escape**, **dual-target (`OR`-gate) tandem CAR-T**, **PD-1/PD-L1 checkpoint blockade**, and **`IFN-gamma` / `IL-2` cytokine feedback**.
 
 Built with **zero core-engine edits** (`core/`, `BioFVM/`, and the root `Makefile` remain untouched) and architected around **per-pair `(target, effector)` binding** under `namespace PhysiIO` so a single simulation can register multiple distinct effector/target pairs or promote cleanly into `PhysiCell/addons/PhysiIO/`.
 
@@ -16,7 +16,7 @@ Built with **zero core-engine edits** (`core/`, `BioFVM/`, and the root `Makefil
 
 ## Plug Into Your Own Model (10-Line Integration)
 
-`PhysiIO` binds configurations **per `(target_cell_type, effector_cell_type)` pair** — nothing hardcodes `"tumor_cell"` or `"car_t_cell"`. Drop `physi_io.{h,cpp}` into your `custom_modules/` and register one or more pairs:
+`PhysiIO` binds configurations **per `(target_cell_type, effector_cell_type)` pair** - nothing hardcodes `"tumor_cell"` or `"car_t_cell"`. Drop `physi_io.{h,cpp}` into your `custom_modules/` and register one or more pairs:
 
 ```cpp
 #include "./physi_io.h"
