@@ -1,0 +1,33 @@
+# Build artifacts
+*.o
+*.d
+*.so
+*.dylib
+*.dll
+project
+project.exe
+
+# Simulation outputs & temporary files
+output/
+*.svg
+*.png
+*.jpg
+*.mp4
+*.gif
+*.mat
+ALL_CITATIONS.txt
+*-backup.*
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Editor / OS metadata
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
