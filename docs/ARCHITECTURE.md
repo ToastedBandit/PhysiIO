@@ -1,6 +1,6 @@
 # PhysiIO Architecture & Integration Guide (`v0.2`)
 
-This document describes how `PhysiIO` integrates with PhysiCell's update loop, how per-pair `(target, effector)` binding works, how OpenMP thread safety is enforced, and how to promote `PhysiIO` into `PhysiCell/addons/PhysiIO/`.
+This document describes how `PhysiIO` integrates with PhysiCell's update loop as a reusable user project and template, how per-pair `(target, effector)` binding works, and how OpenMP thread safety is enforced.
 
 ---
 

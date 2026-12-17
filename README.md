@@ -1,8 +1,8 @@
 # PhysiIO (`v0.2.1`)
 
-A reusable, library-first **immuno-oncology module** for [PhysiCell](https://github.com/MathCancer/PhysiCell) - modeled after the `PhysiBoSS` / `PhysiMeSS` / `PhysiPKPD` addon convention - implementing **CAR-T functional exhaustion**, **antigen-driven clonal expansion**, **tumor antigen escape**, **dual-target (`OR`-gate) tandem CAR-T**, **PD-1/PD-L1 checkpoint blockade**, and **`IFN-gamma` / `IL-2` cytokine feedback**.
+A reusable, library-first **immuno-oncology user project and template** for [PhysiCell](https://github.com/MathCancer/PhysiCell), implementing **CAR-T functional exhaustion**, **antigen-driven clonal expansion**, **tumor antigen escape**, **dual-target (`OR`-gate) tandem CAR-T**, **PD-1/PD-L1 checkpoint blockade**, and **`IFN-gamma` / `IL-2` cytokine feedback**.
 
-Built with **zero core-engine edits** (`core/`, `BioFVM/`, and the root `Makefile` remain untouched) and architected around **per-pair `(target, effector)` binding** under `namespace PhysiIO` so a single simulation can register multiple distinct effector/target pairs or promote cleanly into `PhysiCell/addons/PhysiIO/`.
+Built with **zero core-engine edits** (`core/`, `BioFVM/`, and the root `Makefile` remain untouched), `PhysiIO` drops cleanly into `user_projects/` via `make load PROJ=PhysiIO` and is architected around **per-pair `(target, effector)` binding** under `namespace PhysiIO` so a single simulation can register multiple distinct effector/target pairs.
 
 ![PhysiIO v0.2 summary: antigen escape, CAR-T clonal expansion, dual-target escape resistance, and anti-PD-1 checkpoint rescue](docs/assets/v0.2_summary.png)
 *Left: CAR-T clears high-antigen tumor cells while antigen-low escape clones survive (blue vs. gray control; red = mean antigen). Center: Antigen engagement drives a 2.3x CAR-T clonal expansion wave (purple vs. flat gray control) alongside progressive exhaustion (orange). Right: v0.2 tandem OR-gate CAR-T clears Antigen-A-low escape tumors (translucent teal vs. dashed slate), and anti-PD-1 rescues exhaustion and tumor clearance against PD-L1-high tumors (dashed green with open diamonds vs. dashed magenta).*
@@ -196,9 +196,10 @@ All 7 tests run deterministically (`seed = 42`) with zero third-party Python dep
 
 ---
 
-## Roadmap
-- **v0.3:** 3D tumor-spheroid infiltration benchmarks, C++ unit tests, and API refinements from community feedback.
-- **v1.0:** Stable public API and formal promotion into `PhysiCell/addons/PhysiIO/` with CMake/Makefile integration.
+## Roadmap (`v0.3`)
+- 3D tumor-spheroid infiltration benchmarks.
+- Optional `AND`-gate logic and bispecific T-cell engager (BiTE) bridging mechanics.
+- Standalone C++ unit tests and API refinements from community feedback.
 
 ## Development Note
 Built with AI coding assistance and verified end-to-end with the included 7-test simulation suite.
