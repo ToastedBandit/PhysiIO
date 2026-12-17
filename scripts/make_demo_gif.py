@@ -43,7 +43,7 @@ def main():
         root.find("./save/folder").text = str(out_dir)
         root.find("./save/full_data/enable").text = "false"
         root.find("./save/SVG/enable").text = "true"
-        root.find("./save/SVG/interval").text = "30"
+        root.find("./save/SVG/interval").text = "15"
 
         cfg_path = tp / "PhysiCell_settings.xml"
         tree.write(cfg_path, encoding="utf-8")
@@ -62,7 +62,7 @@ def main():
             frames.append(img)
 
         # Pause slightly longer on the final frame so viewers can inspect the escaped clones
-        durations = [200] * (len(frames) - 1) + [1200]
+        durations = [120] * (len(frames) - 1) + [1200]
         out_gif.parent.mkdir(parents=True, exist_ok=True)
         frames[0].save(
             out_gif,

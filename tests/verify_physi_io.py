@@ -187,6 +187,10 @@ def run_simulation(physicell_root: Path, base_xml: Path, overrides: dict, work_d
     folder_node = root.find("./save/folder")
     folder_node.text = str(out_dir)
 
+    interval_node = root.find("./save/full_data/interval")
+    if interval_node is not None:
+        interval_node.text = "60"
+
     omp_node = root.find("./parallel/omp_num_threads")
     if omp_node is not None:
         omp_node.text = str(omp_threads)

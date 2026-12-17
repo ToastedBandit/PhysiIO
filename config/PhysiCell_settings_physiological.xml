@@ -35,11 +35,11 @@
     <save>
         <folder>output_physiological</folder>
         <full_data>
-            <interval units="min">360</interval>
+            <interval units="min">60</interval>
             <enable>true</enable>
         </full_data>
         <SVG>
-            <interval units="min">360</interval>
+            <interval units="min">60</interval>
             <enable>false</enable>
             <plot_substrate enabled="false" limits="true">
                 <substrate>ifn_gamma</substrate>
