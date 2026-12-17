@@ -196,5 +196,6 @@ All 7 tests run deterministically (`seed = 42`) with zero third-party Python dep
 
 ---
 
-## Roadmap (`v0.3`)
-- Formal promotion into `PhysiCell/addons/PhysiIO/` with CMake/Makefile integration, C++ unit tests, and 3D tumor-spheroid infiltration benchmarks.
+## Roadmap
+- **v0.3:** 3D tumor-spheroid infiltration benchmarks, C++ unit tests, and API refinements from community feedback.
+- **v1.0:** Stable public API and formal promotion into `PhysiCell/addons/PhysiIO/` with CMake/Makefile integration.
