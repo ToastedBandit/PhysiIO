@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""Automated verification suite for physicell-modern-immunotherapy (v0.1.1).
+"""Automated verification suite for PhysiIO (v0.2).
 
-Uses only Python standard library (no numpy/scipy required) to run deterministic
-and multi-threaded PhysiCell simulations, parse MultiCellDS v2 XML + MATLAB v4
-cell outputs, and assert four checks:
+Stdlib-only (no numpy/scipy required). Runs deterministic and multi-threaded
+PhysiCell simulations, parses MultiCellDS v2 XML + MATLAB v4 cell outputs, and
+asserts six emergent and integrity checks:
   1. Antigen escape: mean antigen_level of surviving tumor cells drops over time.
-  2. CAR-T exhaustion: mean exhaustion rises with kills and effective attack rate drops.
+  2. CAR-T exhaustion & clonal expansion wave: kills drive exhaustion + potency
+     drop while antigen engagement drives clear CAR-T expansion vs control.
   3. Antigen-negative control: tumor cells with antigen_level = 0.0 are not cleared.
   4. OpenMP multi-threaded smoke test (omp_num_threads = 4): no crashes, NaNs,
-     out-of-range states, or non-integer/corrupted kill counts.
+     out-of-range states, or corrupted kill counts.
+  5. Dual-target escape resistance: tandem OR-gate CAR-T clears an Antigen-A-low /
+     Antigen-B-high tumor that escapes single-antigen CAR-T.
+  6. Checkpoint blockade rescue: anti-PD-1 against PD-L1-high tumors reduces
+     CAR-T exhaustion and improves tumor clearance vs untreated PD-L1-high control.
 """
 
 import glob
@@ -90,18 +95,25 @@ def summarize_snapshot(snap):
     idx_type = labels["cell_type"]
     idx_dead = labels["dead"]
     idx_antigen = labels["antigen_level"]
+    idx_antigen_b = labels.get("antigen_b_level", None)
+    idx_pdl1 = labels.get("pd_l1_level", None)
     idx_exhaustion = labels["exhaustion"]
     idx_kills = labels["kill_count"]
     idx_eff_attack = labels["effective_attack_rate"]
     idx_activation = labels.get("activation", None)
 
     live_tumor_antigens = []
+    live_tumor_antigens_b = []
+    live_tumor_pdl1 = []
     dead_tumor_count = 0
     car_t_exhaustions = []
     car_t_kills = []
     car_t_eff_attacks = []
     car_t_activations = []
     has_invalid_values = False
+
+    def check_unit(v):
+        return (not math.isfinite(v)) or v < -1e-9 or v > 1.0 + 1e-9
 
     for cell in snap["cells"]:
         ctype = int(round(cell[idx_type]))
@@ -110,18 +122,26 @@ def summarize_snapshot(snap):
             if is_dead:
                 dead_tumor_count += 1
             else:
-                val = cell[idx_antigen]
-                if not math.isfinite(val) or val < -1e-9 or val > 1.0 + 1e-9:
+                va = cell[idx_antigen]
+                if check_unit(va):
                     has_invalid_values = True
-                live_tumor_antigens.append(val)
+                live_tumor_antigens.append(va)
+                if idx_antigen_b is not None:
+                    vb = cell[idx_antigen_b]
+                    if check_unit(vb):
+                        has_invalid_values = True
+                    live_tumor_antigens_b.append(vb)
+                if idx_pdl1 is not None:
+                    vp = cell[idx_pdl1]
+                    if check_unit(vp):
+                        has_invalid_values = True
+                    live_tumor_pdl1.append(vp)
         elif ctype == car_t_id and not is_dead:
             exh = cell[idx_exhaustion]
             kills = cell[idx_kills]
             eff = cell[idx_eff_attack]
             if (
-                not math.isfinite(exh)
-                or exh < -1e-9
-                or exh > 1.0 + 1e-9
+                check_unit(exh)
                 or not math.isfinite(kills)
                 or kills < -1e-9
                 or abs(kills - round(kills)) > 1e-6
@@ -134,7 +154,7 @@ def summarize_snapshot(snap):
             car_t_eff_attacks.append(eff)
             if idx_activation is not None:
                 act = cell[idx_activation]
-                if not math.isfinite(act) or act < -1e-9 or act > 1.0 + 1e-9:
+                if check_unit(act):
                     has_invalid_values = True
                 car_t_activations.append(act)
 
@@ -143,6 +163,8 @@ def summarize_snapshot(snap):
         "live_tumor_count": len(live_tumor_antigens),
         "dead_tumor_count": dead_tumor_count,
         "mean_tumor_antigen": statistics.mean(live_tumor_antigens) if live_tumor_antigens else float("nan"),
+        "mean_tumor_antigen_b": statistics.mean(live_tumor_antigens_b) if live_tumor_antigens_b else float("nan"),
+        "mean_tumor_pd_l1": statistics.mean(live_tumor_pdl1) if live_tumor_pdl1 else float("nan"),
         "live_car_t_count": len(car_t_exhaustions),
         "mean_car_t_exhaustion": statistics.mean(car_t_exhaustions) if car_t_exhaustions else float("nan"),
         "total_car_t_kills": sum(car_t_kills),
@@ -172,7 +194,10 @@ def run_simulation(physicell_root: Path, base_xml: Path, overrides: dict, work_d
         node = user_params.find(key)
         if node is None:
             raise KeyError(f"User parameter '{key}' not found in {base_xml}")
-        node.text = str(val)
+        if isinstance(val, bool):
+            node.text = "true" if val else "false"
+        else:
+            node.text = str(val)
 
     cfg_path = work_dir / "PhysiCell_settings.xml"
     tree.write(cfg_path, encoding="utf-8")
@@ -180,7 +205,7 @@ def run_simulation(physicell_root: Path, base_xml: Path, overrides: dict, work_d
     exe = physicell_root / "project"
     if not exe.exists():
         raise FileNotFoundError(
-            f"Compiled executable not found at {exe}. Run 'make load PROJ=physicell-modern-immunotherapy && make' first."
+            f"Compiled executable not found at {exe}. Run 'make load PROJ=PhysiIO && make' first."
         )
 
     proc = subprocess.run(
@@ -214,10 +239,10 @@ def main():
 
     all_passed = True
 
-    with tempfile.TemporaryDirectory(prefix="pc_modern_immuno_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pc_physi_io_") as tmp:
         tmp_path = Path(tmp)
 
-        print("Running Scenario A (baseline heterogeneous antigen + Hill recognition + CAR-T, 1 thread)...")
+        print("Running Scenario A (baseline heterogeneous antigen + CAR-T, 1 thread)...")
         base_init, base_series, base_final = run_simulation(
             physicell_root, base_xml, overrides={}, work_dir=tmp_path / "baseline", omp_threads=1
         )
@@ -241,6 +266,54 @@ def main():
             physicell_root, base_xml, overrides={}, work_dir=tmp_path / "omp4", omp_threads=4
         )
 
+        print("Running Scenario D (Dual-Target OR-gate vs Single-Target on Antigen-A-low / Antigen-B-high tumor)...")
+        dt_common = {
+            "tumor_antigen_mean": 0.05,
+            "tumor_antigen_std": 0.05,
+            "tumor_antigen_b_mean": 0.80,
+            "tumor_antigen_b_std": 0.10,
+            "antigen_b_mutation_probability": 0.05,
+        }
+        _, _, single_esc_final = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**dt_common, "dual_target_enabled": False},
+            work_dir=tmp_path / "single_escape",
+            omp_threads=1,
+        )
+        _, _, tandem_final = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**dt_common, "dual_target_enabled": True, "dual_target_logic": "or_max"},
+            work_dir=tmp_path / "tandem_or",
+            omp_threads=1,
+        )
+
+        print("Running Scenario E (Checkpoint blockade: PD-L1-high untreated vs anti-PD-1 rescue)...")
+        cp_common = {
+            "checkpoint_enabled": True,
+            "cytokine_feedback_enabled": True,
+            "tumor_antigen_mean": 0.75,
+            "tumor_antigen_std": 0.10,
+            "antigen_mutation_probability": 0.05,
+            "tumor_pd_l1_mean": 0.85,
+            "tumor_pd_l1_std": 0.05,
+        }
+        _, _, pdl1_untreated = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**cp_common, "anti_pd1_global_concentration": 0.0},
+            work_dir=tmp_path / "pdl1_untreated",
+            omp_threads=1,
+        )
+        _, _, pdl1_anti_pd1 = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**cp_common, "anti_pd1_global_concentration": 3.0},
+            work_dir=tmp_path / "pdl1_anti_pd1",
+            omp_threads=1,
+        )
+
     # --- Test 1: Antigen escape ---
     antigen_drop = base_init["mean_tumor_antigen"] - base_final["mean_tumor_antigen"]
     t1_pass = (
@@ -256,27 +329,29 @@ def main():
         f"(delta = -{antigen_drop:.4f})"
     )
 
-    # --- Test 2: CAR-T exhaustion & antigen-driven expansion ---
+    # --- Test 2: CAR-T exhaustion & clonal expansion wave ---
     exh_init = base_init["mean_car_t_exhaustion"]
     exh_final = base_final["mean_car_t_exhaustion"]
     eff_init = base_init["mean_car_t_effective_attack_rate"]
     eff_final = base_final["mean_car_t_effective_attack_rate"]
     kills_final = base_final["total_car_t_kills"]
     mid_exh = base_series[len(base_series) // 2]["mean_car_t_exhaustion"] if base_series else exh_final
+    expansion_ratio = base_final["live_car_t_count"] / max(1, base_init["live_car_t_count"])
 
     t2_pass = (
         kills_final > 0
         and exh_init == 0.0
         and exh_final > 0.10
         and eff_final < eff_init * 0.90
-        and base_final["live_car_t_count"] >= ctrl_final["live_car_t_count"]
+        and base_final["live_car_t_count"] >= int(base_init["live_car_t_count"] * 1.25)
+        and base_final["live_car_t_count"] > ctrl_final["live_car_t_count"]
     )
     all_passed = all_passed and t2_pass
     print(
-        f"\n[{'PASS' if t2_pass else 'FAIL'}] Test 2 (CAR-T exhaustion & antigen-driven expansion):\n"
+        f"\n[{'PASS' if t2_pass else 'FAIL'}] Test 2 (CAR-T exhaustion & clonal expansion wave):\n"
         f"  Cumulative CAR-T kills: {int(round(kills_final))}\n"
         f"  Live CAR-T cells: {base_init['live_car_t_count']} -> {base_final['live_car_t_count']} "
-        f"(vs control {ctrl_final['live_car_t_count']})\n"
+        f"({expansion_ratio:.2f}x expansion vs control {ctrl_final['live_car_t_count']})\n"
         f"  Mean CAR-T exhaustion: {exh_init:.4f} (t=0) -> {mid_exh:.4f} (mid) -> {exh_final:.4f} (t={base_final['time']:.0f} min)\n"
         f"  Mean effective_attack_rate: {eff_init:.4f} -> {eff_final:.4f} 1/min "
         f"({100.0 * (1.0 - eff_final / eff_init):.1f}% drop)"
@@ -304,7 +379,6 @@ def main():
         s["has_invalid_values"] for s in omp4_series
     )
     omp4_antigen_drop = omp4_init["mean_tumor_antigen"] - omp4_final["mean_tumor_antigen"]
-    # Sanity upper bound on kills: cannot exceed total tumor cells ever spawned (initial + generous division margin)
     t4_pass = (
         not omp4_any_invalid
         and omp4_final["total_car_t_kills"] > 0
@@ -321,7 +395,37 @@ def main():
         f"Mean exhaustion: {omp4_final['mean_car_t_exhaustion']:.4f}"
     )
 
-    print(f"\nOverall: {'ALL 4 TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")
+    # --- Test 5: Dual-target OR-gate escape resistance ---
+    t5_pass = (
+        tandem_final["live_tumor_count"] < single_esc_final["live_tumor_count"] * 0.5
+        and tandem_final["total_car_t_kills"] > single_esc_final["total_car_t_kills"] * 2.0
+    )
+    all_passed = all_passed and t5_pass
+    print(
+        f"\n[{'PASS' if t5_pass else 'FAIL'}] Test 5 (Dual-target OR-gate escape resistance):\n"
+        f"  Single-target CAR-T (Antigen-A-low tumor): live tumor = {single_esc_final['live_tumor_count']}, "
+        f"kills = {int(round(single_esc_final['total_car_t_kills']))}\n"
+        f"  Tandem OR-gate CAR-T (Antigen A OR B):     live tumor = {tandem_final['live_tumor_count']}, "
+        f"kills = {int(round(tandem_final['total_car_t_kills']))}"
+    )
+
+    # --- Test 6: Checkpoint blockade (anti-PD-1) rescue ---
+    t6_pass = (
+        pdl1_anti_pd1["mean_car_t_exhaustion"] < pdl1_untreated["mean_car_t_exhaustion"] - 0.10
+        and pdl1_anti_pd1["live_tumor_count"] < pdl1_untreated["live_tumor_count"]
+    )
+    all_passed = all_passed and t6_pass
+    print(
+        f"\n[{'PASS' if t6_pass else 'FAIL'}] Test 6 (Checkpoint blockade anti-PD-1 rescue):\n"
+        f"  Untreated PD-L1-high:  live tumor = {pdl1_untreated['live_tumor_count']}, "
+        f"mean exhaustion = {pdl1_untreated['mean_car_t_exhaustion']:.4f}, "
+        f"kills = {int(round(pdl1_untreated['total_car_t_kills']))}\n"
+        f"  + anti-PD-1 blockade:  live tumor = {pdl1_anti_pd1['live_tumor_count']}, "
+        f"mean exhaustion = {pdl1_anti_pd1['mean_car_t_exhaustion']:.4f}, "
+        f"kills = {int(round(pdl1_anti_pd1['total_car_t_kills']))}"
+    )
+
+    print(f"\nOverall: {'ALL 6 TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")
     sys.exit(0 if all_passed else 1)
 
 

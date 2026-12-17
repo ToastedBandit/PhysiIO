@@ -62,14 +62,30 @@
             </physical_parameter_set>
             <initial_condition units="dimensionless">0</initial_condition>
             <Dirichlet_boundary_condition units="dimensionless" enabled="False">0</Dirichlet_boundary_condition>
-            <Dirichlet_options>
-                <boundary_value ID="xmin" enabled="False">0</boundary_value>
-                <boundary_value ID="xmax" enabled="False">0</boundary_value>
-                <boundary_value ID="ymin" enabled="False">0</boundary_value>
-                <boundary_value ID="ymax" enabled="False">0</boundary_value>
-                <boundary_value ID="zmin" enabled="False">0</boundary_value>
-                <boundary_value ID="zmax" enabled="False">0</boundary_value>
-            </Dirichlet_options>
+        </variable>
+        <variable name="ifn_gamma" units="dimensionless" ID="1">
+            <physical_parameter_set>
+                <diffusion_coefficient units="micron^2/min">50000.0</diffusion_coefficient>
+                <decay_rate units="1/min">0.05</decay_rate>
+            </physical_parameter_set>
+            <initial_condition units="dimensionless">0</initial_condition>
+            <Dirichlet_boundary_condition units="dimensionless" enabled="False">0</Dirichlet_boundary_condition>
+        </variable>
+        <variable name="il2" units="dimensionless" ID="2">
+            <physical_parameter_set>
+                <diffusion_coefficient units="micron^2/min">50000.0</diffusion_coefficient>
+                <decay_rate units="1/min">0.05</decay_rate>
+            </physical_parameter_set>
+            <initial_condition units="dimensionless">0</initial_condition>
+            <Dirichlet_boundary_condition units="dimensionless" enabled="False">0</Dirichlet_boundary_condition>
+        </variable>
+        <variable name="anti_pd1" units="dimensionless" ID="3">
+            <physical_parameter_set>
+                <diffusion_coefficient units="micron^2/min">10000.0</diffusion_coefficient>
+                <decay_rate units="1/min">0.001</decay_rate>
+            </physical_parameter_set>
+            <initial_condition units="dimensionless">0</initial_condition>
+            <Dirichlet_boundary_condition units="dimensionless" enabled="False">0</Dirichlet_boundary_condition>
         </variable>
         <options>
             <calculate_gradients>true</calculate_gradients>
@@ -171,6 +187,24 @@
                         <uptake_rate units="1/min">0.0</uptake_rate>
                         <net_export_rate units="total substrate/min">0.0</net_export_rate>
                     </substrate>
+                    <substrate name="ifn_gamma">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="il2">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="anti_pd1">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
                 </secretion>
                 <cell_interactions>
                     <apoptotic_phagocytosis_rate units="1/min">0</apoptotic_phagocytosis_rate>
@@ -203,7 +237,9 @@
                 </cell_integrity>
             </phenotype>
             <custom_data>
-                <antigen_level conserved="false" units="dimensionless" description="Target surface antigen density in [0, 1]">0.55</antigen_level>
+                <antigen_level conserved="false" units="dimensionless" description="Primary surface antigen (Antigen A) density in [0, 1]">0.55</antigen_level>
+                <antigen_b_level conserved="false" units="dimensionless" description="Secondary surface antigen (Antigen B) density in [0, 1]">0.55</antigen_b_level>
+                <pd_l1_level conserved="false" units="dimensionless" description="Tumor PD-L1 checkpoint ligand level in [0, 1]">0.20</pd_l1_level>
                 <exhaustion conserved="false" units="dimensionless" description="CAR-T functional exhaustion in [0, 1]">0.0</exhaustion>
                 <kill_count conserved="false" units="dimensionless" description="Cumulative tumor kills by this CAR-T cell">0.0</kill_count>
                 <effective_attack_rate conserved="false" units="1/min" description="Current exhaustion-scaled attack initiation rate">0.0</effective_attack_rate>
@@ -215,7 +251,7 @@
             <phenotype>
                 <cycle code="5" name="live">
                     <phase_transition_rates units="1/min">
-                        <rate start_index="0" end_index="0" fixed_duration="false">0.0006</rate>
+                        <rate start_index="0" end_index="0" fixed_duration="false">0.0001</rate>
                     </phase_transition_rates>
                 </cycle>
                 <death>
@@ -298,6 +334,24 @@
                         <uptake_rate units="1/min">0.0</uptake_rate>
                         <net_export_rate units="total substrate/min">0.0</net_export_rate>
                     </substrate>
+                    <substrate name="ifn_gamma">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="il2">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="anti_pd1">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
                 </secretion>
                 <cell_interactions>
                     <apoptotic_phagocytosis_rate units="1/min">0</apoptotic_phagocytosis_rate>
@@ -331,6 +385,8 @@
             </phenotype>
             <custom_data>
                 <antigen_level conserved="false" units="dimensionless" description="Unused on CAR-T cells">0.0</antigen_level>
+                <antigen_b_level conserved="false" units="dimensionless" description="Unused on CAR-T cells">0.0</antigen_b_level>
+                <pd_l1_level conserved="false" units="dimensionless" description="Unused on CAR-T cells">0.0</pd_l1_level>
                 <exhaustion conserved="false" units="dimensionless" description="CAR-T functional exhaustion in [0, 1]">0.0</exhaustion>
                 <kill_count conserved="false" units="dimensionless" description="Cumulative tumor kills by this CAR-T cell">0.0</kill_count>
                 <effective_attack_rate conserved="false" units="1/min" description="Current exhaustion-scaled attack initiation rate">0.25</effective_attack_rate>
@@ -357,37 +413,71 @@
     </cell_rules>
 
     <user_parameters>
-        <!-- Scene initialization -->
+        <!-- Scene initialization (Accelerated 12-hour Verification Regime) -->
         <number_of_tumor_cells type="int" units="none" description="Initial number of tumor cells">120</number_of_tumor_cells>
         <number_of_car_t_cells type="int" units="none" description="Initial number of CAR-T cells">40</number_of_car_t_cells>
         <tumor_radius type="double" units="micron" description="Initial tumor disk radius">100.0</tumor_radius>
         <car_t_ring_inner_radius type="double" units="micron" description="Inner radius for initial CAR-T placement">0.0</car_t_ring_inner_radius>
         <car_t_ring_outer_radius type="double" units="micron" description="Outer radius for initial CAR-T placement">130.0</car_t_ring_outer_radius>
 
-        <!-- ModernImmunotherapy: Tumor antigen heterogeneity, Hill recognition, and escape -->
+        <!-- PhysiIO: Primary Antigen (Antigen A) heterogeneity, Hill recognition, and escape -->
         <tumor_antigen_mean type="double" units="dimensionless" description="Mean initial tumor antigen_level in [0, 1]">0.55</tumor_antigen_mean>
         <tumor_antigen_std type="double" units="dimensionless" description="Std dev of initial tumor antigen_level">0.30</tumor_antigen_std>
         <tumor_antigen_min type="double" units="dimensionless" description="Minimum clamped initial tumor antigen_level">0.0</tumor_antigen_min>
         <tumor_antigen_max type="double" units="dimensionless" description="Maximum clamped initial tumor antigen_level">1.0</tumor_antigen_max>
-        <antigen_mutation_probability type="double" units="dimensionless" description="Probability a daughter tumor cell downregulates antigen on division">0.20</antigen_mutation_probability>
-        <antigen_downregulation_step type="double" units="dimensionless" description="Antigen reduction step when downregulation occurs">0.25</antigen_downregulation_step>
+        <antigen_mutation_probability type="double" units="dimensionless" description="Probability a daughter tumor cell downregulates antigen A on division">0.20</antigen_mutation_probability>
+        <antigen_downregulation_step type="double" units="dimensionless" description="Antigen A reduction step when downregulation occurs">0.25</antigen_downregulation_step>
         <use_hill_antigen_recognition type="bool" units="none" description="Use Hill threshold A^n / (K^n + A^n) instead of linear antigen scaling">true</use_hill_antigen_recognition>
-        <antigen_hill_half_max type="double" units="dimensionless" description="Half-maximal antigen density K for Hill recognition">0.35</antigen_hill_half_max>
-        <antigen_hill_coefficient type="double" units="dimensionless" description="Hill steepness coefficient n for antigen recognition">3.0</antigen_hill_coefficient>
+        <antigen_hill_half_max type="double" units="dimensionless" description="Half-maximal antigen A density K for Hill recognition">0.35</antigen_hill_half_max>
+        <antigen_hill_coefficient type="double" units="dimensionless" description="Hill steepness coefficient n for antigen A recognition">3.0</antigen_hill_coefficient>
 
-        <!-- ModernImmunotherapy: CAR-T killing, exhaustion, and antigen-driven expansion -->
+        <!-- PhysiIO v0.2: Dual-Target / Tandem CAR-T (Antigen B + OR-gate) -->
+        <dual_target_enabled type="bool" units="none" description="Enable dual-target tandem CAR-T recognition (Antigen A OR Antigen B)">false</dual_target_enabled>
+        <dual_target_logic type="string" units="none" description="Tandem recognition gate: or_max or or_prob">or_max</dual_target_logic>
+        <tumor_antigen_b_mean type="double" units="dimensionless" description="Mean initial tumor antigen_b_level in [0, 1]">0.55</tumor_antigen_b_mean>
+        <tumor_antigen_b_std type="double" units="dimensionless" description="Std dev of initial tumor antigen_b_level">0.30</tumor_antigen_b_std>
+        <tumor_antigen_b_min type="double" units="dimensionless" description="Minimum clamped initial tumor antigen_b_level">0.0</tumor_antigen_b_min>
+        <tumor_antigen_b_max type="double" units="dimensionless" description="Maximum clamped initial tumor antigen_b_level">1.0</tumor_antigen_b_max>
+        <antigen_b_mutation_probability type="double" units="dimensionless" description="Probability a daughter tumor cell downregulates antigen B on division">0.20</antigen_b_mutation_probability>
+        <antigen_b_downregulation_step type="double" units="dimensionless" description="Antigen B reduction step when downregulation occurs">0.25</antigen_b_downregulation_step>
+        <antigen_b_hill_half_max type="double" units="dimensionless" description="Half-maximal antigen B density K for Hill recognition">0.35</antigen_b_hill_half_max>
+        <antigen_b_hill_coefficient type="double" units="dimensionless" description="Hill steepness coefficient n for antigen B recognition">3.0</antigen_b_hill_coefficient>
+
+        <!-- PhysiIO v0.2: Checkpoint Blockade (PD-1 / PD-L1 + Anti-PD-1) -->
+        <checkpoint_enabled type="bool" units="none" description="Enable tumor PD-L1 exhaustion/suppression and anti-PD-1 blockade">false</checkpoint_enabled>
+        <tumor_pd_l1_mean type="double" units="dimensionless" description="Baseline mean tumor pd_l1_level in [0, 1]">0.20</tumor_pd_l1_mean>
+        <tumor_pd_l1_std type="double" units="dimensionless" description="Std dev of initial tumor pd_l1_level">0.05</tumor_pd_l1_std>
+        <tumor_pd_l1_min type="double" units="dimensionless" description="Minimum clamped initial tumor pd_l1_level">0.0</tumor_pd_l1_min>
+        <tumor_pd_l1_max type="double" units="dimensionless" description="Maximum clamped initial tumor pd_l1_level">1.0</tumor_pd_l1_max>
+        <pd_l1_exhaustion_multiplier type="double" units="dimensionless" description="Additional exhaustion multiplier when engaging PD-L1=1 target">3.0</pd_l1_exhaustion_multiplier>
+        <pd_l1_potency_suppression type="double" units="dimensionless" description="Fractional potency suppression during engagement with PD-L1=1 target">0.60</pd_l1_potency_suppression>
+        <anti_pd1_half_max type="double" units="dimensionless" description="Half-maximal anti-PD-1 concentration for Hill blockade of PD-L1">0.5</anti_pd1_half_max>
+        <anti_pd1_hill_coefficient type="double" units="dimensionless" description="Hill steepness for anti-PD-1 blockade">2.0</anti_pd1_hill_coefficient>
+        <anti_pd1_global_concentration type="double" units="dimensionless" description="Uniform anti-PD-1 concentration floor (combined with local substrate)">0.0</anti_pd1_global_concentration>
+
+        <!-- PhysiIO v0.2: Cytokine Feedback (IFN-gamma adaptive PD-L1 + IL-2 expansion) -->
+        <cytokine_feedback_enabled type="bool" units="none" description="Enable CAR-T IFN-gamma / IL-2 secretion and feedback">false</cytokine_feedback_enabled>
+        <car_t_ifn_gamma_secretion_rate type="double" units="1/min" description="IFN-gamma secretion rate by actively attacking CAR-T cells">5.0</car_t_ifn_gamma_secretion_rate>
+        <car_t_il2_secretion_rate type="double" units="1/min" description="IL-2 secretion rate by actively attacking CAR-T cells">3.0</car_t_il2_secretion_rate>
+        <ifn_gamma_pd_l1_upregulation_rate type="double" units="1/min" description="Max rate of IFN-gamma-induced tumor PD-L1 upregulation">0.004</ifn_gamma_pd_l1_upregulation_rate>
+        <ifn_gamma_half_max type="double" units="dimensionless" description="Half-maximal IFN-gamma concentration for PD-L1 induction">0.25</ifn_gamma_half_max>
+        <pd_l1_decay_rate type="double" units="1/min" description="PD-L1 relaxation rate back toward baseline when IFN-gamma is absent">0.0005</pd_l1_decay_rate>
+        <il2_proliferation_boost type="double" units="1/min" description="Additional CAR-T proliferation rate at saturating local IL-2">0.002</il2_proliferation_boost>
+        <il2_half_max type="double" units="dimensionless" description="Half-maximal IL-2 concentration for proliferation boost">0.25</il2_half_max>
+
+        <!-- PhysiIO: CAR-T killing, exhaustion, and antigen-driven clonal expansion -->
         <car_t_base_attack_rate type="double" units="1/min" description="Baseline CAR-T attack initiation rate at saturating antigen">0.25</car_t_base_attack_rate>
         <car_t_base_damage_rate type="double" units="1/min" description="Baseline CAR-T damage delivery rate once engaged">1.0</car_t_base_damage_rate>
         <tumor_damage_kill_threshold type="double" units="dimensionless" description="Cumulative damage required to trigger tumor apoptosis">5.0</tumor_damage_kill_threshold>
         <car_t_kill_rate_floor type="double" units="dimensionless" description="Minimum potency multiplier when exhaustion reaches 1.0">0.10</car_t_kill_rate_floor>
-        <car_t_exhaustion_per_kill type="double" units="dimensionless" description="Exhaustion increment per tumor cell killed">0.25</car_t_exhaustion_per_kill>
+        <car_t_exhaustion_per_kill type="double" units="dimensionless" description="Exhaustion increment per tumor cell killed">0.14</car_t_exhaustion_per_kill>
         <car_t_exhaustion_per_attack_min type="double" units="1/min" description="Exhaustion accumulation rate per minute of active attack">0.002</car_t_exhaustion_per_attack_min>
         <car_t_exhaustion_decay_rate type="double" units="1/min" description="Exhaustion recovery rate per minute while not attacking">0.0002</car_t_exhaustion_decay_rate>
         <car_t_base_proliferation_rate type="double" units="1/min" description="Baseline CAR-T proliferation rate at zero activation and zero exhaustion">0.0001</car_t_base_proliferation_rate>
         <car_t_antigen_expansion_enabled type="bool" units="none" description="Enable antigen-engagement-driven CAR-T proliferation boost">true</car_t_antigen_expansion_enabled>
-        <car_t_activation_proliferation_boost type="double" units="1/min" description="Additional CAR-T proliferation rate at full activation (scaled by 1 - exhaustion)">0.0015</car_t_activation_proliferation_boost>
+        <car_t_activation_proliferation_boost type="double" units="1/min" description="Additional CAR-T proliferation rate at full activation (scaled by 1 - exhaustion)">0.0045</car_t_activation_proliferation_boost>
         <car_t_activation_per_kill type="double" units="dimensionless" description="Activation increment per completed tumor kill">0.45</car_t_activation_per_kill>
-        <car_t_activation_per_attack_min type="double" units="1/min" description="Activation accumulation rate per minute of active attack">0.02</car_t_activation_per_attack_min>
+        <car_t_activation_per_attack_min type="double" units="1/min" description="Activation accumulation rate per minute of active attack">0.03</car_t_activation_per_attack_min>
         <car_t_activation_decay_rate type="double" units="1/min" description="Activation decay rate per minute while resting">0.002</car_t_activation_decay_rate>
     </user_parameters>
 </PhysiCell_settings>

@@ -27,10 +27,10 @@ void create_cell_types( void )
 	setup_signal_behavior_dictionaries();
 	setup_cell_rules();
 
-	// Configure and register the reusable ModernImmunotherapy library
-	ModernImmunotherapy::Config cfg = ModernImmunotherapy::load_config_from_parameters();
-	ModernImmunotherapy::configure( cfg );
-	ModernImmunotherapy::register_cell_definitions();
+	// Configure and register the per-pair PhysiIO library
+	PhysiIO::clear_pairs();
+	PhysiIO::PairConfig cfg = PhysiIO::load_config_from_parameters();
+	PhysiIO::register_pair( cfg );
 
 	display_cell_definitions( std::cout );
 }
@@ -42,9 +42,9 @@ void setup_microenvironment( void )
 
 void setup_tissue( void )
 {
-	const ModernImmunotherapy::Config& cfg = ModernImmunotherapy::get_config();
-	Cell_Definition* pTumorDef = find_cell_definition( cfg.tumor_cell_name );
-	Cell_Definition* pCarTDef = find_cell_definition( cfg.car_t_cell_name );
+	const PhysiIO::PairConfig& cfg = PhysiIO::get_config();
+	Cell_Definition* pTargetDef = find_cell_definition( cfg.target_cell_name );
+	Cell_Definition* pEffectorDef = find_cell_definition( cfg.effector_cell_name );
 
 	const double two_pi = 6.28318530717958647692;
 	int n_tumor = parameters.ints( "number_of_tumor_cells" );
@@ -53,35 +53,35 @@ void setup_tissue( void )
 	double car_t_inner = parameters.doubles( "car_t_ring_inner_radius" );
 	double car_t_outer = parameters.doubles( "car_t_ring_outer_radius" );
 
-	if( pTumorDef != NULL )
+	if( pTargetDef != NULL )
 	{
-		std::cout << "Placing " << n_tumor << " " << pTumorDef->name << " cells..." << std::endl;
+		std::cout << "Placing " << n_tumor << " " << pTargetDef->name << " cells..." << std::endl;
 		for( int n = 0; n < n_tumor; n++ )
 		{
 			double r = tumor_radius * std::sqrt( UniformRandom() );
 			double theta = two_pi * UniformRandom();
 			std::vector<double> pos = { r * std::cos( theta ), r * std::sin( theta ), 0.0 };
 
-			Cell* pC = create_cell( *pTumorDef );
+			Cell* pC = create_cell( *pTargetDef );
 			pC->assign_position( pos );
-			ModernImmunotherapy::initialize_tumor_cell( pC );
+			PhysiIO::initialize_target_cell( pC );
 		}
 	}
 
-	if( pCarTDef != NULL )
+	if( pEffectorDef != NULL )
 	{
-		std::cout << "Placing " << n_car_t << " " << pCarTDef->name << " cells..." << std::endl;
+		std::cout << "Placing " << n_car_t << " " << pEffectorDef->name << " cells..." << std::endl;
 		double r_in_sq = car_t_inner * car_t_inner;
 		double r_out_sq = car_t_outer * car_t_outer;
 		for( int n = 0; n < n_car_t; n++ )
 		{
-			double r = std::sqrt( r_in_sq + UniformRandom() * (r_out_sq - r_in_sq) );
+			double r = std::sqrt( r_in_sq + UniformRandom() * ( r_out_sq - r_in_sq ) );
 			double theta = two_pi * UniformRandom();
 			std::vector<double> pos = { r * std::cos( theta ), r * std::sin( theta ), 0.0 };
 
-			Cell* pC = create_cell( *pCarTDef );
+			Cell* pC = create_cell( *pEffectorDef );
 			pC->assign_position( pos );
-			ModernImmunotherapy::initialize_car_t_cell( pC );
+			PhysiIO::initialize_effector_cell( pC );
 		}
 	}
 
@@ -91,5 +91,5 @@ void setup_tissue( void )
 
 std::vector<std::string> my_coloring_function( Cell* pCell )
 {
-	return ModernImmunotherapy::coloring_function( pCell );
+	return PhysiIO::coloring_function( pCell );
 }

@@ -1,0 +1,906 @@
+#include "./physi_io.h"
+
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+
+namespace PhysiIO
+{
+
+namespace
+{
+
+struct PairBinding
+{
+	PairConfig cfg;
+	int target_def_index;
+	int effector_def_index;
+	int target_type_id;
+	int effector_type_id;
+	int idx_ifn_gamma;
+	int idx_il2;
+	int idx_anti_pd1;
+
+	PairBinding()
+		: target_def_index( -1 )
+		, effector_def_index( -1 )
+		, target_type_id( -1 )
+		, effector_type_id( -1 )
+		, idx_ifn_gamma( -1 )
+		, idx_il2( -1 )
+		, idx_anti_pd1( -1 )
+	{
+	}
+};
+
+std::vector<PairBinding> g_bindings;
+PairConfig g_default_config;
+
+double clamp_unit( double x )
+{
+	if( x < 0.0 ) { return 0.0; }
+	if( x > 1.0 ) { return 1.0; }
+	return x;
+}
+
+double clamp_range( double x, double lo, double hi )
+{
+	if( x < lo ) { return lo; }
+	if( x > hi ) { return hi; }
+	return x;
+}
+
+bool get_bool_param( const std::string& name, bool fallback )
+{
+	int idx = PhysiCell::parameters.bools.find_index( name );
+	if( idx != -1 )
+	{
+		return PhysiCell::parameters.bools( idx );
+	}
+	return fallback;
+}
+
+double get_double_param( const std::string& name, double fallback )
+{
+	int idx = PhysiCell::parameters.doubles.find_index( name );
+	if( idx != -1 )
+	{
+		return PhysiCell::parameters.doubles( idx );
+	}
+	return fallback;
+}
+
+std::string get_string_param( const std::string& name, const std::string& fallback )
+{
+	int idx = PhysiCell::parameters.strings.find_index( name );
+	if( idx != -1 )
+	{
+		return PhysiCell::parameters.strings( idx );
+	}
+	return fallback;
+}
+
+void ensure_custom_variable( PhysiCell::Cell_Definition* pCD, const std::string& name, const std::string& units, double default_val )
+{
+	if( pCD == NULL )
+	{ return; }
+	if( pCD->custom_data.find_variable_index( name ) == -1 )
+	{
+		pCD->custom_data.add_variable( name, units, default_val );
+	}
+}
+
+void ensure_all_custom_variables( const PairConfig& cfg )
+{
+	ensure_custom_variable( &PhysiCell::cell_defaults, "antigen_level", "dimensionless", cfg.tumor_antigen_mean );
+	ensure_custom_variable( &PhysiCell::cell_defaults, "antigen_b_level", "dimensionless", cfg.tumor_antigen_b_mean );
+	ensure_custom_variable( &PhysiCell::cell_defaults, "pd_l1_level", "dimensionless", cfg.tumor_pd_l1_mean );
+	ensure_custom_variable( &PhysiCell::cell_defaults, "exhaustion", "dimensionless", 0.0 );
+	ensure_custom_variable( &PhysiCell::cell_defaults, "kill_count", "dimensionless", 0.0 );
+	ensure_custom_variable( &PhysiCell::cell_defaults, "effective_attack_rate", "1/min", cfg.car_t_base_attack_rate );
+	ensure_custom_variable( &PhysiCell::cell_defaults, "activation", "dimensionless", 0.0 );
+
+	for( size_t i = 0; i < PhysiCell::cell_definitions_by_index.size(); i++ )
+	{
+		PhysiCell::Cell_Definition* pCD = PhysiCell::cell_definitions_by_index[i];
+		ensure_custom_variable( pCD, "antigen_level", "dimensionless", cfg.tumor_antigen_mean );
+		ensure_custom_variable( pCD, "antigen_b_level", "dimensionless", cfg.tumor_antigen_b_mean );
+		ensure_custom_variable( pCD, "pd_l1_level", "dimensionless", cfg.tumor_pd_l1_mean );
+		ensure_custom_variable( pCD, "exhaustion", "dimensionless", 0.0 );
+		ensure_custom_variable( pCD, "kill_count", "dimensionless", 0.0 );
+		ensure_custom_variable( pCD, "effective_attack_rate", "1/min", cfg.car_t_base_attack_rate );
+		ensure_custom_variable( pCD, "activation", "dimensionless", 0.0 );
+	}
+}
+
+const PairBinding* find_binding( int target_type_id, int effector_type_id )
+{
+	for( size_t i = 0; i < g_bindings.size(); i++ )
+	{
+		if( g_bindings[i].target_type_id == target_type_id &&
+		    g_bindings[i].effector_type_id == effector_type_id )
+		{
+			return &g_bindings[i];
+		}
+	}
+	return NULL;
+}
+
+const PairBinding* find_first_binding_for_target( int target_type_id )
+{
+	for( size_t i = 0; i < g_bindings.size(); i++ )
+	{
+		if( g_bindings[i].target_type_id == target_type_id )
+		{
+			return &g_bindings[i];
+		}
+	}
+	return NULL;
+}
+
+const PairBinding* find_first_binding_for_effector( int effector_type_id )
+{
+	for( size_t i = 0; i < g_bindings.size(); i++ )
+	{
+		if( g_bindings[i].effector_type_id == effector_type_id )
+		{
+			return &g_bindings[i];
+		}
+	}
+	return NULL;
+}
+
+double sample_local_density( PhysiCell::Cell* pCell, int substrate_idx )
+{
+	if( pCell == NULL || substrate_idx < 0 )
+	{ return 0.0; }
+	const std::vector<double>& densities = pCell->nearest_density_vector();
+	if( substrate_idx >= (int) densities.size() )
+	{ return 0.0; }
+	return std::max( 0.0, densities[substrate_idx] );
+}
+
+void sync_target_immunogenicities( PhysiCell::Cell* pCell, double antigen_a, double antigen_b )
+{
+	if( pCell == NULL )
+	{ return; }
+	for( size_t i = 0; i < g_bindings.size(); i++ )
+	{
+		const PairBinding& b = g_bindings[i];
+		if( b.target_type_id != pCell->type )
+		{ continue; }
+		if( b.effector_def_index >= 0 &&
+		    b.effector_def_index < (int) pCell->phenotype.cell_interactions.immunogenicities.size() )
+		{
+			// Antigen recognition is applied strictly once here (synapse/attack-initiation gate)
+			pCell->phenotype.cell_interactions.immunogenicities[b.effector_def_index] =
+				compute_target_recognition( b.cfg, antigen_a, antigen_b );
+		}
+	}
+}
+
+} // anonymous namespace
+
+PairConfig::PairConfig()
+	: target_cell_name( "tumor_cell" )
+	, effector_cell_name( "car_t_cell" )
+	, tumor_antigen_mean( 0.55 )
+	, tumor_antigen_std( 0.30 )
+	, tumor_antigen_min( 0.0 )
+	, tumor_antigen_max( 1.0 )
+	, antigen_mutation_probability( 0.20 )
+	, antigen_downregulation_step( 0.25 )
+	, use_hill_antigen_recognition( true )
+	, antigen_hill_half_max( 0.35 )
+	, antigen_hill_coefficient( 3.0 )
+	, dual_target_enabled( false )
+	, dual_target_logic( "or_max" )
+	, tumor_antigen_b_mean( 0.55 )
+	, tumor_antigen_b_std( 0.30 )
+	, tumor_antigen_b_min( 0.0 )
+	, tumor_antigen_b_max( 1.0 )
+	, antigen_b_mutation_probability( 0.20 )
+	, antigen_b_downregulation_step( 0.25 )
+	, antigen_b_hill_half_max( 0.35 )
+	, antigen_b_hill_coefficient( 3.0 )
+	, checkpoint_enabled( false )
+	, tumor_pd_l1_mean( 0.20 )
+	, tumor_pd_l1_std( 0.05 )
+	, tumor_pd_l1_min( 0.0 )
+	, tumor_pd_l1_max( 1.0 )
+	, pd_l1_exhaustion_multiplier( 3.0 )
+	, pd_l1_potency_suppression( 0.60 )
+	, anti_pd1_substrate_name( "anti_pd1" )
+	, anti_pd1_half_max( 0.5 )
+	, anti_pd1_hill_coefficient( 2.0 )
+	, anti_pd1_global_concentration( 0.0 )
+	, cytokine_feedback_enabled( false )
+	, ifn_gamma_substrate_name( "ifn_gamma" )
+	, il2_substrate_name( "il2" )
+	, car_t_ifn_gamma_secretion_rate( 5.0 )
+	, car_t_il2_secretion_rate( 3.0 )
+	, ifn_gamma_pd_l1_upregulation_rate( 0.004 )
+	, ifn_gamma_half_max( 0.25 )
+	, pd_l1_decay_rate( 0.0005 )
+	, il2_proliferation_boost( 0.002 )
+	, il2_half_max( 0.25 )
+	, car_t_base_attack_rate( 0.25 )
+	, car_t_base_damage_rate( 1.0 )
+	, tumor_damage_kill_threshold( 5.0 )
+	, car_t_kill_rate_floor( 0.10 )
+	, car_t_exhaustion_per_kill( 0.14 )
+	, car_t_exhaustion_per_attack_min( 0.002 )
+	, car_t_exhaustion_decay_rate( 0.0002 )
+	, car_t_base_proliferation_rate( 0.0001 )
+	, car_t_antigen_expansion_enabled( true )
+	, car_t_activation_proliferation_boost( 0.0045 )
+	, car_t_activation_per_kill( 0.45 )
+	, car_t_activation_per_attack_min( 0.03 )
+	, car_t_activation_decay_rate( 0.002 )
+{
+}
+
+PairConfig load_config_from_parameters( void )
+{
+	PairConfig cfg;
+	cfg.target_cell_name = get_string_param( "target_cell_name",
+		get_string_param( "tumor_cell_name", cfg.target_cell_name ) );
+	cfg.effector_cell_name = get_string_param( "effector_cell_name",
+		get_string_param( "car_t_cell_name", cfg.effector_cell_name ) );
+
+	// Primary antigen A
+	cfg.tumor_antigen_mean = get_double_param( "tumor_antigen_mean", cfg.tumor_antigen_mean );
+	cfg.tumor_antigen_std = get_double_param( "tumor_antigen_std", cfg.tumor_antigen_std );
+	cfg.tumor_antigen_min = clamp_unit( get_double_param( "tumor_antigen_min", cfg.tumor_antigen_min ) );
+	cfg.tumor_antigen_max = clamp_unit( get_double_param( "tumor_antigen_max", cfg.tumor_antigen_max ) );
+	if( cfg.tumor_antigen_max < cfg.tumor_antigen_min )
+	{ cfg.tumor_antigen_max = cfg.tumor_antigen_min; }
+
+	cfg.antigen_mutation_probability = clamp_unit( get_double_param( "antigen_mutation_probability", cfg.antigen_mutation_probability ) );
+	cfg.antigen_downregulation_step = clamp_unit( get_double_param( "antigen_downregulation_step", cfg.antigen_downregulation_step ) );
+	cfg.use_hill_antigen_recognition = get_bool_param( "use_hill_antigen_recognition", cfg.use_hill_antigen_recognition );
+	cfg.antigen_hill_half_max = std::max( 1e-6, get_double_param( "antigen_hill_half_max", cfg.antigen_hill_half_max ) );
+	cfg.antigen_hill_coefficient = std::max( 1e-3, get_double_param( "antigen_hill_coefficient", cfg.antigen_hill_coefficient ) );
+
+	// Dual-target / tandem CAR-T (Antigen B)
+	cfg.dual_target_enabled = get_bool_param( "dual_target_enabled", cfg.dual_target_enabled );
+	cfg.dual_target_logic = get_string_param( "dual_target_logic", cfg.dual_target_logic );
+	cfg.tumor_antigen_b_mean = get_double_param( "tumor_antigen_b_mean", cfg.tumor_antigen_b_mean );
+	cfg.tumor_antigen_b_std = get_double_param( "tumor_antigen_b_std", cfg.tumor_antigen_b_std );
+	cfg.tumor_antigen_b_min = clamp_unit( get_double_param( "tumor_antigen_b_min", cfg.tumor_antigen_b_min ) );
+	cfg.tumor_antigen_b_max = clamp_unit( get_double_param( "tumor_antigen_b_max", cfg.tumor_antigen_b_max ) );
+	if( cfg.tumor_antigen_b_max < cfg.tumor_antigen_b_min )
+	{ cfg.tumor_antigen_b_max = cfg.tumor_antigen_b_min; }
+
+	cfg.antigen_b_mutation_probability = clamp_unit( get_double_param( "antigen_b_mutation_probability", cfg.antigen_b_mutation_probability ) );
+	cfg.antigen_b_downregulation_step = clamp_unit( get_double_param( "antigen_b_downregulation_step", cfg.antigen_b_downregulation_step ) );
+	cfg.antigen_b_hill_half_max = std::max( 1e-6, get_double_param( "antigen_b_hill_half_max", cfg.antigen_b_hill_half_max ) );
+	cfg.antigen_b_hill_coefficient = std::max( 1e-3, get_double_param( "antigen_b_hill_coefficient", cfg.antigen_b_hill_coefficient ) );
+
+	// Checkpoint blockade (PD-1 / PD-L1 + anti-PD-1)
+	cfg.checkpoint_enabled = get_bool_param( "checkpoint_enabled", cfg.checkpoint_enabled );
+	cfg.tumor_pd_l1_mean = get_double_param( "tumor_pd_l1_mean", cfg.tumor_pd_l1_mean );
+	cfg.tumor_pd_l1_std = get_double_param( "tumor_pd_l1_std", cfg.tumor_pd_l1_std );
+	cfg.tumor_pd_l1_min = clamp_unit( get_double_param( "tumor_pd_l1_min", cfg.tumor_pd_l1_min ) );
+	cfg.tumor_pd_l1_max = clamp_unit( get_double_param( "tumor_pd_l1_max", cfg.tumor_pd_l1_max ) );
+	if( cfg.tumor_pd_l1_max < cfg.tumor_pd_l1_min )
+	{ cfg.tumor_pd_l1_max = cfg.tumor_pd_l1_min; }
+
+	cfg.pd_l1_exhaustion_multiplier = std::max( 0.0, get_double_param( "pd_l1_exhaustion_multiplier", cfg.pd_l1_exhaustion_multiplier ) );
+	cfg.pd_l1_potency_suppression = clamp_unit( get_double_param( "pd_l1_potency_suppression", cfg.pd_l1_potency_suppression ) );
+	cfg.anti_pd1_substrate_name = get_string_param( "anti_pd1_substrate_name", cfg.anti_pd1_substrate_name );
+	cfg.anti_pd1_half_max = std::max( 1e-6, get_double_param( "anti_pd1_half_max", cfg.anti_pd1_half_max ) );
+	cfg.anti_pd1_hill_coefficient = std::max( 1e-3, get_double_param( "anti_pd1_hill_coefficient", cfg.anti_pd1_hill_coefficient ) );
+	cfg.anti_pd1_global_concentration = std::max( 0.0, get_double_param( "anti_pd1_global_concentration", cfg.anti_pd1_global_concentration ) );
+
+	// Cytokine feedback (IFN-gamma / IL-2)
+	cfg.cytokine_feedback_enabled = get_bool_param( "cytokine_feedback_enabled", cfg.cytokine_feedback_enabled );
+	cfg.ifn_gamma_substrate_name = get_string_param( "ifn_gamma_substrate_name", cfg.ifn_gamma_substrate_name );
+	cfg.il2_substrate_name = get_string_param( "il2_substrate_name", cfg.il2_substrate_name );
+	cfg.car_t_ifn_gamma_secretion_rate = std::max( 0.0, get_double_param( "car_t_ifn_gamma_secretion_rate", cfg.car_t_ifn_gamma_secretion_rate ) );
+	cfg.car_t_il2_secretion_rate = std::max( 0.0, get_double_param( "car_t_il2_secretion_rate", cfg.car_t_il2_secretion_rate ) );
+	cfg.ifn_gamma_pd_l1_upregulation_rate = std::max( 0.0, get_double_param( "ifn_gamma_pd_l1_upregulation_rate", cfg.ifn_gamma_pd_l1_upregulation_rate ) );
+	cfg.ifn_gamma_half_max = std::max( 1e-6, get_double_param( "ifn_gamma_half_max", cfg.ifn_gamma_half_max ) );
+	cfg.pd_l1_decay_rate = std::max( 0.0, get_double_param( "pd_l1_decay_rate", cfg.pd_l1_decay_rate ) );
+	cfg.il2_proliferation_boost = std::max( 0.0, get_double_param( "il2_proliferation_boost", cfg.il2_proliferation_boost ) );
+	cfg.il2_half_max = std::max( 1e-6, get_double_param( "il2_half_max", cfg.il2_half_max ) );
+
+	// CAR-T attack, exhaustion, and clonal expansion
+	cfg.car_t_base_attack_rate = std::max( 0.0, get_double_param( "car_t_base_attack_rate", cfg.car_t_base_attack_rate ) );
+	cfg.car_t_base_damage_rate = std::max( 0.0, get_double_param( "car_t_base_damage_rate", cfg.car_t_base_damage_rate ) );
+	cfg.tumor_damage_kill_threshold = std::max( 1e-6, get_double_param( "tumor_damage_kill_threshold", cfg.tumor_damage_kill_threshold ) );
+	cfg.car_t_kill_rate_floor = clamp_unit( get_double_param( "car_t_kill_rate_floor", cfg.car_t_kill_rate_floor ) );
+	cfg.car_t_exhaustion_per_kill = std::max( 0.0, get_double_param( "car_t_exhaustion_per_kill", cfg.car_t_exhaustion_per_kill ) );
+	cfg.car_t_exhaustion_per_attack_min = std::max( 0.0, get_double_param( "car_t_exhaustion_per_attack_min", cfg.car_t_exhaustion_per_attack_min ) );
+	cfg.car_t_exhaustion_decay_rate = std::max( 0.0, get_double_param( "car_t_exhaustion_decay_rate", cfg.car_t_exhaustion_decay_rate ) );
+
+	cfg.car_t_base_proliferation_rate = std::max( 0.0, get_double_param( "car_t_base_proliferation_rate", cfg.car_t_base_proliferation_rate ) );
+	cfg.car_t_antigen_expansion_enabled = get_bool_param( "car_t_antigen_expansion_enabled", cfg.car_t_antigen_expansion_enabled );
+	cfg.car_t_activation_proliferation_boost = std::max( 0.0, get_double_param( "car_t_activation_proliferation_boost", cfg.car_t_activation_proliferation_boost ) );
+	cfg.car_t_activation_per_kill = std::max( 0.0, get_double_param( "car_t_activation_per_kill", cfg.car_t_activation_per_kill ) );
+	cfg.car_t_activation_per_attack_min = std::max( 0.0, get_double_param( "car_t_activation_per_attack_min", cfg.car_t_activation_per_attack_min ) );
+	cfg.car_t_activation_decay_rate = std::max( 0.0, get_double_param( "car_t_activation_decay_rate", cfg.car_t_activation_decay_rate ) );
+
+	return cfg;
+}
+
+double compute_hill_recognition( double antigen_level, double half_max, double hill_n, bool use_hill )
+{
+	double a = clamp_unit( antigen_level );
+	if( a <= 0.0 )
+	{ return 0.0; }
+	if( !use_hill )
+	{ return a; }
+	double an = std::pow( a, hill_n );
+	double kn = std::pow( std::max( 1e-6, half_max ), hill_n );
+	return an / ( kn + an );
+}
+
+double compute_target_recognition( const PairConfig& cfg, double antigen_a, double antigen_b )
+{
+	double f_a = compute_hill_recognition( antigen_a, cfg.antigen_hill_half_max, cfg.antigen_hill_coefficient, cfg.use_hill_antigen_recognition );
+	if( !cfg.dual_target_enabled )
+	{
+		return f_a;
+	}
+	double f_b = compute_hill_recognition( antigen_b, cfg.antigen_b_hill_half_max, cfg.antigen_b_hill_coefficient, cfg.use_hill_antigen_recognition );
+	if( cfg.dual_target_logic == "or_prob" )
+	{
+		return clamp_unit( 1.0 - ( 1.0 - f_a ) * ( 1.0 - f_b ) );
+	}
+	// Default: "or_max"
+	return std::max( f_a, f_b );
+}
+
+double compute_effector_potency( const PairConfig& cfg, double exhaustion )
+{
+	double clamped = clamp_unit( exhaustion );
+	return std::max( cfg.car_t_kill_rate_floor, 1.0 - clamped );
+}
+
+double compute_effective_pd_l1( const PairConfig& cfg, double pd_l1_level, double anti_pd1_conc )
+{
+	if( !cfg.checkpoint_enabled )
+	{ return 0.0; }
+	double pdl1 = clamp_unit( pd_l1_level );
+	if( pdl1 <= 0.0 )
+	{ return 0.0; }
+	double conc = std::max( 0.0, anti_pd1_conc );
+	if( conc <= 0.0 )
+	{ return pdl1; }
+	double ratio = std::pow( conc / std::max( 1e-6, cfg.anti_pd1_half_max ), cfg.anti_pd1_hill_coefficient );
+	double inhibition = 1.0 / ( 1.0 + ratio );
+	return pdl1 * inhibition;
+}
+
+void clear_pairs( void )
+{
+	g_bindings.clear();
+}
+
+size_t pair_count( void )
+{
+	return g_bindings.size();
+}
+
+const PairConfig* find_pair_config( int target_type_id, int effector_type_id )
+{
+	const PairBinding* pB = find_binding( target_type_id, effector_type_id );
+	return (pB != NULL) ? &(pB->cfg) : NULL;
+}
+
+bool register_pair( const PairConfig& cfg )
+{
+	return register_pair( cfg.target_cell_name, cfg.effector_cell_name, cfg );
+}
+
+bool register_pair( const std::string& target_name, const std::string& effector_name, const PairConfig& cfg )
+{
+	int target_idx = PhysiCell::find_cell_definition_index( target_name );
+	int effector_idx = PhysiCell::find_cell_definition_index( effector_name );
+	if( target_idx < 0 || effector_idx < 0 )
+	{
+		std::cerr << "[PhysiIO] Error: cell definitions '" << target_name
+			<< "' and '" << effector_name
+			<< "' must be declared in XML before register_pair()." << std::endl;
+		return false;
+	}
+	PairConfig copy = cfg;
+	copy.target_cell_name = target_name;
+	copy.effector_cell_name = effector_name;
+	return register_pair( target_idx, effector_idx, copy );
+}
+
+bool register_pair( int target_def_index, int effector_def_index, const PairConfig& cfg )
+{
+	int n_defs = (int) PhysiCell::cell_definitions_by_index.size();
+	if( target_def_index < 0 || target_def_index >= n_defs ||
+	    effector_def_index < 0 || effector_def_index >= n_defs )
+	{
+		std::cerr << "[PhysiIO] Error: invalid cell definition indices ("
+			<< target_def_index << ", " << effector_def_index << ")." << std::endl;
+		return false;
+	}
+
+	PhysiCell::Cell_Definition* pTarget = PhysiCell::cell_definitions_by_index[target_def_index];
+	PhysiCell::Cell_Definition* pEffector = PhysiCell::cell_definitions_by_index[effector_def_index];
+	if( pTarget == NULL || pEffector == NULL )
+	{ return false; }
+
+	PairBinding binding;
+	binding.cfg = cfg;
+	binding.cfg.target_cell_name = pTarget->name;
+	binding.cfg.effector_cell_name = pEffector->name;
+	binding.target_def_index = target_def_index;
+	binding.effector_def_index = effector_def_index;
+	binding.target_type_id = pTarget->type;
+	binding.effector_type_id = pEffector->type;
+
+	// Resolve optional microenvironment substrate indices (gracefully -1 if absent)
+	binding.idx_ifn_gamma = BioFVM::microenvironment.find_density_index( binding.cfg.ifn_gamma_substrate_name );
+	binding.idx_il2 = BioFVM::microenvironment.find_density_index( binding.cfg.il2_substrate_name );
+	binding.idx_anti_pd1 = BioFVM::microenvironment.find_density_index( binding.cfg.anti_pd1_substrate_name );
+
+	// Replace existing binding for same pair if already registered
+	bool replaced = false;
+	for( size_t i = 0; i < g_bindings.size(); i++ )
+	{
+		if( g_bindings[i].target_type_id == binding.target_type_id &&
+		    g_bindings[i].effector_type_id == binding.effector_type_id )
+		{
+			g_bindings[i] = binding;
+			replaced = true;
+			break;
+		}
+	}
+	if( !replaced )
+	{
+		g_bindings.push_back( binding );
+	}
+	g_default_config = binding.cfg;
+
+	ensure_all_custom_variables( binding.cfg );
+
+	// Register hooks on both cell definitions
+	pTarget->functions.update_phenotype = target_phenotype_function;
+	pTarget->functions.cell_division_function = target_division_function;
+
+	pEffector->functions.update_phenotype = effector_phenotype_function;
+	pEffector->functions.custom_cell_rule = effector_custom_rule;
+	pEffector->functions.cell_division_function = effector_division_function;
+
+	if( target_def_index < (int) pEffector->phenotype.cell_interactions.attack_rates.size() )
+	{
+		pEffector->phenotype.cell_interactions.attack_rates[target_def_index] = binding.cfg.car_t_base_attack_rate;
+	}
+	pEffector->phenotype.cell_interactions.attack_damage_rate = binding.cfg.car_t_base_damage_rate;
+
+	return true;
+}
+
+void configure( const PairConfig& cfg )
+{
+	g_default_config = cfg;
+}
+
+const PairConfig& get_config( void )
+{
+	return g_default_config;
+}
+
+void register_cell_definitions( void )
+{
+	register_pair( g_default_config );
+}
+
+void register_cell_definitions( const std::string& target_name, const std::string& effector_name )
+{
+	register_pair( target_name, effector_name, g_default_config );
+}
+
+void register_cell_definitions( int target_def_index, int effector_def_index )
+{
+	register_pair( target_def_index, effector_def_index, g_default_config );
+}
+
+void initialize_target_cell( PhysiCell::Cell* pCell )
+{
+	if( pCell == NULL )
+	{ return; }
+
+	const PairBinding* pB = find_first_binding_for_target( pCell->type );
+	const PairConfig& cfg = (pB != NULL) ? pB->cfg : g_default_config;
+
+	double antigen_a = cfg.tumor_antigen_mean;
+	if( cfg.tumor_antigen_std > 0.0 )
+	{
+		antigen_a = PhysiCell::NormalRandom( cfg.tumor_antigen_mean, cfg.tumor_antigen_std );
+	}
+	antigen_a = clamp_range( antigen_a, cfg.tumor_antigen_min, cfg.tumor_antigen_max );
+
+	double antigen_b = cfg.tumor_antigen_b_mean;
+	if( cfg.tumor_antigen_b_std > 0.0 )
+	{
+		antigen_b = PhysiCell::NormalRandom( cfg.tumor_antigen_b_mean, cfg.tumor_antigen_b_std );
+	}
+	antigen_b = clamp_range( antigen_b, cfg.tumor_antigen_b_min, cfg.tumor_antigen_b_max );
+
+	double pd_l1 = cfg.tumor_pd_l1_mean;
+	if( cfg.tumor_pd_l1_std > 0.0 )
+	{
+		pd_l1 = PhysiCell::NormalRandom( cfg.tumor_pd_l1_mean, cfg.tumor_pd_l1_std );
+	}
+	pd_l1 = clamp_range( pd_l1, cfg.tumor_pd_l1_min, cfg.tumor_pd_l1_max );
+
+	int idx_a = pCell->custom_data.find_variable_index( "antigen_level" );
+	int idx_b = pCell->custom_data.find_variable_index( "antigen_b_level" );
+	int idx_pdl1 = pCell->custom_data.find_variable_index( "pd_l1_level" );
+
+	if( idx_a != -1 ) { pCell->custom_data[idx_a] = antigen_a; }
+	if( idx_b != -1 ) { pCell->custom_data[idx_b] = antigen_b; }
+	if( idx_pdl1 != -1 ) { pCell->custom_data[idx_pdl1] = pd_l1; }
+
+	sync_target_immunogenicities( pCell, antigen_a, antigen_b );
+}
+
+void initialize_effector_cell( PhysiCell::Cell* pCell )
+{
+	if( pCell == NULL )
+	{ return; }
+
+	const PairBinding* pB = find_first_binding_for_effector( pCell->type );
+	const PairConfig& cfg = (pB != NULL) ? pB->cfg : g_default_config;
+
+	int idx_exh = pCell->custom_data.find_variable_index( "exhaustion" );
+	int idx_kills = pCell->custom_data.find_variable_index( "kill_count" );
+	int idx_eff = pCell->custom_data.find_variable_index( "effective_attack_rate" );
+	int idx_act = pCell->custom_data.find_variable_index( "activation" );
+
+	if( idx_exh != -1 ) { pCell->custom_data[idx_exh] = 0.0; }
+	if( idx_kills != -1 ) { pCell->custom_data[idx_kills] = 0.0; }
+	if( idx_act != -1 ) { pCell->custom_data[idx_act] = 0.0; }
+
+	double potency = compute_effector_potency( cfg, 0.0 );
+	double eff_attack = cfg.car_t_base_attack_rate * potency;
+	if( idx_eff != -1 ) { pCell->custom_data[idx_eff] = eff_attack; }
+
+	for( size_t i = 0; i < g_bindings.size(); i++ )
+	{
+		if( g_bindings[i].effector_type_id == pCell->type )
+		{
+			int tidx = g_bindings[i].target_def_index;
+			if( tidx >= 0 && tidx < (int) pCell->phenotype.cell_interactions.attack_rates.size() )
+			{
+				pCell->phenotype.cell_interactions.attack_rates[tidx] =
+					g_bindings[i].cfg.car_t_base_attack_rate * compute_effector_potency( g_bindings[i].cfg, 0.0 );
+			}
+		}
+	}
+
+	pCell->phenotype.cell_interactions.attack_damage_rate = cfg.car_t_base_damage_rate * potency;
+	pCell->phenotype.cycle.data.transition_rate( 0, 0 ) = cfg.car_t_base_proliferation_rate;
+}
+
+void initialize_tumor_cell( PhysiCell::Cell* pCell )
+{
+	initialize_target_cell( pCell );
+}
+
+void initialize_car_t_cell( PhysiCell::Cell* pCell )
+{
+	initialize_effector_cell( pCell );
+}
+
+void target_phenotype_function( PhysiCell::Cell* pCell, PhysiCell::Phenotype& phenotype, double dt )
+{
+	if( phenotype.death.dead == true )
+	{ return; }
+
+	const PairBinding* pB = find_first_binding_for_target( pCell->type );
+	const PairConfig& cfg = (pB != NULL) ? pB->cfg : g_default_config;
+
+	int idx_a = pCell->custom_data.find_variable_index( "antigen_level" );
+	int idx_b = pCell->custom_data.find_variable_index( "antigen_b_level" );
+	int idx_pdl1 = pCell->custom_data.find_variable_index( "pd_l1_level" );
+
+	double antigen_a = (idx_a != -1) ? clamp_unit( pCell->custom_data[idx_a] ) : 0.0;
+	double antigen_b = (idx_b != -1) ? clamp_unit( pCell->custom_data[idx_b] ) : 0.0;
+	if( idx_a != -1 ) { pCell->custom_data[idx_a] = antigen_a; }
+	if( idx_b != -1 ) { pCell->custom_data[idx_b] = antigen_b; }
+
+	sync_target_immunogenicities( pCell, antigen_a, antigen_b );
+
+	// v0.2: Adaptive immune resistance — local IFN-gamma upregulates tumor PD-L1
+	if( idx_pdl1 != -1 && pB != NULL && cfg.cytokine_feedback_enabled && pB->idx_ifn_gamma >= 0 )
+	{
+		double pd_l1 = clamp_unit( pCell->custom_data[idx_pdl1] );
+		double ifng = sample_local_density( pCell, pB->idx_ifn_gamma );
+		double hill_ifng = ifng / ( cfg.ifn_gamma_half_max + ifng );
+		double d_pdl1 = ( cfg.ifn_gamma_pd_l1_upregulation_rate * hill_ifng * ( 1.0 - pd_l1 )
+			- cfg.pd_l1_decay_rate * std::max( 0.0, pd_l1 - cfg.tumor_pd_l1_mean ) ) * dt;
+		pCell->custom_data[idx_pdl1] = clamp_unit( pd_l1 + d_pdl1 );
+	}
+
+	// Fallback lethal-damage check
+	if( phenotype.cell_integrity.damage >= cfg.tumor_damage_kill_threshold )
+	{
+		int apoptosis_idx = phenotype.death.find_death_model_index( PhysiCell::PhysiCell_constants::apoptosis_death_model );
+		if( apoptosis_idx != -1 )
+		{
+			#pragma omp critical(physi_io_kill)
+			{
+				if( phenotype.death.dead == false )
+				{
+					pCell->start_death( apoptosis_idx );
+				}
+			}
+		}
+	}
+}
+
+void target_division_function( PhysiCell::Cell* pParent, PhysiCell::Cell* pDaughter )
+{
+	if( pParent == NULL || pDaughter == NULL )
+	{ return; }
+
+	const PairBinding* pB = find_first_binding_for_target( pParent->type );
+	const PairConfig& cfg = (pB != NULL) ? pB->cfg : g_default_config;
+
+	int idx_a_p = pParent->custom_data.find_variable_index( "antigen_level" );
+	int idx_a_d = pDaughter->custom_data.find_variable_index( "antigen_level" );
+	double inherited_a = 0.0;
+	if( idx_a_p != -1 && idx_a_d != -1 )
+	{
+		inherited_a = clamp_unit( pParent->custom_data[idx_a_p] );
+		if( PhysiCell::UniformRandom() < cfg.antigen_mutation_probability )
+		{
+			inherited_a = clamp_unit( inherited_a - cfg.antigen_downregulation_step );
+		}
+		pDaughter->custom_data[idx_a_d] = inherited_a;
+	}
+
+	// Independent heritable downregulation for Antigen B
+	int idx_b_p = pParent->custom_data.find_variable_index( "antigen_b_level" );
+	int idx_b_d = pDaughter->custom_data.find_variable_index( "antigen_b_level" );
+	double inherited_b = 0.0;
+	if( idx_b_p != -1 && idx_b_d != -1 )
+	{
+		inherited_b = clamp_unit( pParent->custom_data[idx_b_p] );
+		if( PhysiCell::UniformRandom() < cfg.antigen_b_mutation_probability )
+		{
+			inherited_b = clamp_unit( inherited_b - cfg.antigen_b_downregulation_step );
+		}
+		pDaughter->custom_data[idx_b_d] = inherited_b;
+	}
+
+	sync_target_immunogenicities( pDaughter, inherited_a, inherited_b );
+}
+
+void effector_custom_rule( PhysiCell::Cell* pCell, PhysiCell::Phenotype& phenotype, double dt )
+{
+	if( phenotype.death.dead == true )
+	{ return; }
+
+	int idx_exh = pCell->custom_data.find_variable_index( "exhaustion" );
+	int idx_kills = pCell->custom_data.find_variable_index( "kill_count" );
+	int idx_eff = pCell->custom_data.find_variable_index( "effective_attack_rate" );
+	int idx_act = pCell->custom_data.find_variable_index( "activation" );
+	if( idx_exh == -1 )
+	{ return; }
+
+	const PairBinding* pDefaultB = find_first_binding_for_effector( pCell->type );
+	if( pDefaultB == NULL )
+	{ return; }
+
+	double exhaustion = clamp_unit( pCell->custom_data[idx_exh] );
+	double activation = (idx_act != -1) ? clamp_unit( pCell->custom_data[idx_act] ) : 0.0;
+	PhysiCell::Cell* pTarget = phenotype.cell_interactions.pAttackTarget;
+
+	if( pTarget != NULL )
+	{
+		const PairBinding* pB = find_binding( pTarget->type, pCell->type );
+		if( pB == NULL ) { pB = pDefaultB; }
+		const PairConfig& cfg = pB->cfg;
+
+		int idx_a = pTarget->custom_data.find_variable_index( "antigen_level" );
+		int idx_b = pTarget->custom_data.find_variable_index( "antigen_b_level" );
+		double a_val = (idx_a != -1) ? pTarget->custom_data[idx_a] : 1.0;
+		double b_val = (idx_b != -1) ? pTarget->custom_data[idx_b] : 0.0;
+		double target_recognition = compute_target_recognition( cfg, a_val, b_val );
+
+		// v0.2: Checkpoint blockade (PD-1 / PD-L1 + anti-PD-1 Hill inhibition)
+		double eff_pd_l1 = 0.0;
+		if( cfg.checkpoint_enabled )
+		{
+			int idx_pdl1 = pTarget->custom_data.find_variable_index( "pd_l1_level" );
+			double target_pdl1 = (idx_pdl1 != -1) ? clamp_unit( pTarget->custom_data[idx_pdl1] ) : 0.0;
+			double local_anti_pd1 = sample_local_density( pCell, pB->idx_anti_pd1 );
+			double anti_pd1_conc = std::max( local_anti_pd1, cfg.anti_pd1_global_concentration );
+			eff_pd_l1 = compute_effective_pd_l1( cfg, target_pdl1, anti_pd1_conc );
+		}
+
+		double pd_l1_exh_factor = 1.0 + cfg.pd_l1_exhaustion_multiplier * eff_pd_l1;
+		double pd_l1_potency_factor = std::max( 0.0, 1.0 - cfg.pd_l1_potency_suppression * eff_pd_l1 );
+
+		double potency = compute_effector_potency( cfg, exhaustion ) * pd_l1_potency_factor;
+		phenotype.cell_interactions.attack_damage_rate =
+			( target_recognition > 0.0 ) ? ( cfg.car_t_base_damage_rate * potency ) : 0.0;
+
+		// Sustained-attack exhaustion (accelerated by unblocked PD-L1) and activation
+		exhaustion = clamp_unit( exhaustion + cfg.car_t_exhaustion_per_attack_min * pd_l1_exh_factor * dt );
+		activation = clamp_unit( activation + cfg.car_t_activation_per_attack_min * dt );
+
+		// v0.2: Cytokine secretion while actively engaged in target killing
+		if( cfg.cytokine_feedback_enabled )
+		{
+			if( pB->idx_ifn_gamma >= 0 && pB->idx_ifn_gamma < (int) phenotype.secretion.secretion_rates.size() )
+			{
+				phenotype.secretion.secretion_rates[pB->idx_ifn_gamma] = cfg.car_t_ifn_gamma_secretion_rate * potency;
+			}
+			if( pB->idx_il2 >= 0 && pB->idx_il2 < (int) phenotype.secretion.secretion_rates.size() )
+			{
+				phenotype.secretion.secretion_rates[pB->idx_il2] = cfg.car_t_il2_secretion_rate * potency;
+			}
+		}
+
+		// Atomic kill crediting under named OpenMP critical section
+		if( pTarget->phenotype.cell_integrity.damage >= cfg.tumor_damage_kill_threshold )
+		{
+			int apoptosis_idx = pTarget->phenotype.death.find_death_model_index( PhysiCell::PhysiCell_constants::apoptosis_death_model );
+			if( apoptosis_idx != -1 )
+			{
+				bool credited_kill = false;
+				#pragma omp critical(physi_io_kill)
+				{
+					if( pTarget->phenotype.death.dead == false )
+					{
+						pTarget->start_death( apoptosis_idx );
+						credited_kill = true;
+					}
+				}
+				if( credited_kill )
+				{
+					if( idx_kills != -1 )
+					{
+						pCell->custom_data[idx_kills] += 1.0;
+					}
+					exhaustion = clamp_unit( exhaustion + cfg.car_t_exhaustion_per_kill * pd_l1_exh_factor );
+					activation = clamp_unit( activation + cfg.car_t_activation_per_kill );
+				}
+			}
+		}
+	}
+	else
+	{
+		const PairConfig& cfg = pDefaultB->cfg;
+		exhaustion = clamp_unit( exhaustion - cfg.car_t_exhaustion_decay_rate * dt );
+		activation = clamp_unit( activation - cfg.car_t_activation_decay_rate * dt );
+
+		if( cfg.cytokine_feedback_enabled )
+		{
+			if( pDefaultB->idx_ifn_gamma >= 0 && pDefaultB->idx_ifn_gamma < (int) phenotype.secretion.secretion_rates.size() )
+			{
+				phenotype.secretion.secretion_rates[pDefaultB->idx_ifn_gamma] = 0.0;
+			}
+			if( pDefaultB->idx_il2 >= 0 && pDefaultB->idx_il2 < (int) phenotype.secretion.secretion_rates.size() )
+			{
+				phenotype.secretion.secretion_rates[pDefaultB->idx_il2] = 0.0;
+			}
+		}
+	}
+
+	pCell->custom_data[idx_exh] = exhaustion;
+	if( idx_act != -1 )
+	{
+		pCell->custom_data[idx_act] = activation;
+	}
+
+	// Update per-target attack initiation rates for all bindings owned by this effector
+	for( size_t i = 0; i < g_bindings.size(); i++ )
+	{
+		if( g_bindings[i].effector_type_id == pCell->type )
+		{
+			int tidx = g_bindings[i].target_def_index;
+			double eff_attack = g_bindings[i].cfg.car_t_base_attack_rate *
+				compute_effector_potency( g_bindings[i].cfg, exhaustion );
+			if( tidx >= 0 && tidx < (int) phenotype.cell_interactions.attack_rates.size() )
+			{
+				phenotype.cell_interactions.attack_rates[tidx] = eff_attack;
+			}
+		}
+	}
+
+	if( idx_eff != -1 )
+	{
+		pCell->custom_data[idx_eff] = pDefaultB->cfg.car_t_base_attack_rate *
+			compute_effector_potency( pDefaultB->cfg, exhaustion );
+	}
+}
+
+void effector_phenotype_function( PhysiCell::Cell* pCell, PhysiCell::Phenotype& phenotype, double dt )
+{
+	(void) dt;
+	if( phenotype.death.dead == true )
+	{ return; }
+
+	const PairBinding* pB = find_first_binding_for_effector( pCell->type );
+	if( pB == NULL )
+	{ return; }
+	const PairConfig& cfg = pB->cfg;
+
+	int idx_exh = pCell->custom_data.find_variable_index( "exhaustion" );
+	if( idx_exh == -1 )
+	{ return; }
+
+	double exhaustion = clamp_unit( pCell->custom_data[idx_exh] );
+	double prolif_scale = std::max( 0.0, 1.0 - exhaustion );
+
+	double raw_rate = cfg.car_t_base_proliferation_rate;
+	if( cfg.car_t_antigen_expansion_enabled )
+	{
+		int idx_act = pCell->custom_data.find_variable_index( "activation" );
+		double activation = (idx_act != -1) ? clamp_unit( pCell->custom_data[idx_act] ) : 0.0;
+		raw_rate += cfg.car_t_activation_proliferation_boost * activation;
+	}
+
+	// v0.2: Local IL-2 feedback boosts CAR-T proliferation/persistence
+	if( cfg.cytokine_feedback_enabled && pB->idx_il2 >= 0 )
+	{
+		double il2 = sample_local_density( pCell, pB->idx_il2 );
+		double hill_il2 = il2 / ( cfg.il2_half_max + il2 );
+		raw_rate += cfg.il2_proliferation_boost * hill_il2;
+	}
+
+	phenotype.cycle.data.transition_rate( 0, 0 ) = raw_rate * prolif_scale;
+}
+
+void effector_division_function( PhysiCell::Cell* pParent, PhysiCell::Cell* pDaughter )
+{
+	(void) pParent;
+	if( pDaughter == NULL )
+	{ return; }
+
+	// Daughter inherits exhaustion and activation state, but starts its own kill tally at 0
+	int idx_kills = pDaughter->custom_data.find_variable_index( "kill_count" );
+	if( idx_kills != -1 )
+	{
+		pDaughter->custom_data[idx_kills] = 0.0;
+	}
+}
+
+std::vector<std::string> coloring_function( PhysiCell::Cell* pCell )
+{
+	std::vector<std::string> out = PhysiCell::paint_by_number_cell_coloring( pCell );
+	if( pCell->phenotype.death.dead == true )
+	{
+		return out;
+	}
+
+	if( find_first_binding_for_target( pCell->type ) != NULL )
+	{
+		int idx = pCell->custom_data.find_variable_index( "antigen_level" );
+		double antigen = (idx != -1) ? clamp_unit( pCell->custom_data[idx] ) : 0.5;
+		int r = (int) std::round( 255.0 * ( 1.0 - antigen ) );
+		int b = (int) std::round( 255.0 * antigen );
+		std::string color = "rgb(" + std::to_string( r ) + ",60," + std::to_string( b ) + ")";
+		out[0] = color;
+		out[2] = color;
+		return out;
+	}
+
+	if( find_first_binding_for_effector( pCell->type ) != NULL )
+	{
+		int idx = pCell->custom_data.find_variable_index( "exhaustion" );
+		double exh = (idx != -1) ? clamp_unit( pCell->custom_data[idx] ) : 0.0;
+		int g = (int) std::round( 220.0 * ( 1.0 - exh ) );
+		int r = (int) std::round( 180.0 * exh + 40.0 );
+		std::string color = "rgb(" + std::to_string( r ) + "," + std::to_string( g ) + ",40)";
+		out[0] = color;
+		out[2] = color;
+		return out;
+	}
+
+	return out;
+}
+
+} // namespace PhysiIO

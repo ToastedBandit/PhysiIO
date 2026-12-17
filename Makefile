@@ -41,7 +41,7 @@ PhysiCell_signal_behavior.o PhysiCell_rules.o
 PhysiCell_module_OBJECTS := PhysiCell_SVG.o PhysiCell_pathology.o PhysiCell_MultiCellDS.o PhysiCell_various_outputs.o \
 PhysiCell_pugixml.o PhysiCell_settings.o PhysiCell_geometry.o
 
-PhysiCell_custom_module_OBJECTS := custom.o modern_immunotherapy.o
+PhysiCell_custom_module_OBJECTS := custom.o physi_io.o
 
 pugixml_OBJECTS := pugixml.o
 
@@ -155,8 +155,8 @@ PhysiCell_geometry.o: ./modules/PhysiCell_geometry.cpp
 custom.o: ./custom_modules/custom.cpp
 	$(COMPILE_COMMAND) -c ./custom_modules/custom.cpp
 
-modern_immunotherapy.o: ./custom_modules/modern_immunotherapy.cpp
-	$(COMPILE_COMMAND) -c ./custom_modules/modern_immunotherapy.cpp
+physi_io.o: ./custom_modules/physi_io.cpp
+	$(COMPILE_COMMAND) -c ./custom_modules/physi_io.cpp
 
 # cleanup
 
