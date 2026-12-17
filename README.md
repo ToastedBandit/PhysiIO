@@ -23,11 +23,22 @@ The module models two interacting cell populations in 2D (or 3D):
   - `effective_attack_rate` (current exhaustion-scaled attack initiation rate in `1/min`)
 - **Dual-gated killing potency:**
   - Effector potency (bounded below by `car_t_kill_rate_floor`) is defined as:
-    $$\text{potency} = \max\big(\text{kill rate floor}, 1.0 - \text{exhaustion}\big)$$
+
+    $$
+    \text{potency} = \max\big(\text{kill rate floor}, 1.0 - \text{exhaustion}\big)
+    $$
+
   - **Attack initiation rate** scales with both effector potency (`car_t_base_attack_rate`) and target `antigen_level`:
-    $$P(\text{start attack}) = (\text{base attack rate} \cdot \text{potency}) \cdot \text{antigen level} \cdot \Delta t$$
+
+    $$
+    P(\text{start attack}) = (\text{base attack rate} \cdot \text{potency}) \cdot \text{antigen level} \cdot \Delta t
+    $$
+
   - **Damage delivery rate** (`car_t_base_damage_rate`) during an active attack also scales with both target `antigen_level` and effector potency:
-    $$\text{attack damage rate} = \text{base damage rate} \cdot \text{antigen level} \cdot \text{potency}$$
+
+    $$
+    \text{attack damage rate} = \text{base damage rate} \cdot \text{antigen level} \cdot \text{potency}
+    $$
   - When a target tumor cell's cumulative `cell_integrity.damage` reaches `tumor_damage_kill_threshold`, apoptosis is triggered, `kill_count` increments by `1`, and `exhaustion` increases by `car_t_exhaustion_per_kill`.
 - **Sustained-attack exhaustion & recovery:**
   - Active engagement accumulates `car_t_exhaustion_per_attack_min * dt`.
