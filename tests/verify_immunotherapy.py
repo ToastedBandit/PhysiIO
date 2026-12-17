@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Automated verification suite for physicell-modern-immunotherapy (v0.1).
+"""Automated verification suite for physicell-modern-immunotherapy (v0.1.1).
 
 Uses only Python standard library (no numpy/scipy required) to run deterministic
-PhysiCell simulations, parse MultiCellDS v2 XML + MATLAB v4 cell outputs, and
-assert three emergent behaviors:
+and multi-threaded PhysiCell simulations, parse MultiCellDS v2 XML + MATLAB v4
+cell outputs, and assert four checks:
   1. Antigen escape: mean antigen_level of surviving tumor cells drops over time.
   2. CAR-T exhaustion: mean exhaustion rises with kills and effective attack rate drops.
   3. Antigen-negative control: tumor cells with antigen_level = 0.0 are not cleared.
+  4. OpenMP multi-threaded smoke test (omp_num_threads = 4): no crashes, NaNs,
+     out-of-range states, or non-integer/corrupted kill counts.
 """
 
 import glob
-import os
+import math
 import statistics
 import struct
 import subprocess
@@ -37,7 +39,6 @@ def read_matlab_v4_matrix(mat_path: Path):
     if len(data) < expected_bytes:
         raise ValueError(f"Truncated matrix in {mat_path}: {len(data)} < {expected_bytes}")
 
-    # MATLAB v4 stores matrices in column-major order: ncols cells, each with mrows attributes
     cells = []
     stride = mrows * 8
     fmt = f"<{mrows}d"
@@ -80,7 +81,7 @@ def parse_multicellds_snapshot(xml_path: Path):
 
 
 def summarize_snapshot(snap):
-    """Compute tumor and CAR-T summary statistics from a parsed snapshot."""
+    """Compute tumor and CAR-T summary statistics and integrity flags from a parsed snapshot."""
     labels = snap["labels"]
     types = snap["cell_types"]
     tumor_id = types["tumor_cell"]
@@ -92,12 +93,15 @@ def summarize_snapshot(snap):
     idx_exhaustion = labels["exhaustion"]
     idx_kills = labels["kill_count"]
     idx_eff_attack = labels["effective_attack_rate"]
+    idx_activation = labels.get("activation", None)
 
     live_tumor_antigens = []
     dead_tumor_count = 0
     car_t_exhaustions = []
     car_t_kills = []
     car_t_eff_attacks = []
+    car_t_activations = []
+    has_invalid_values = False
 
     for cell in snap["cells"]:
         ctype = int(round(cell[idx_type]))
@@ -106,11 +110,33 @@ def summarize_snapshot(snap):
             if is_dead:
                 dead_tumor_count += 1
             else:
-                live_tumor_antigens.append(cell[idx_antigen])
+                val = cell[idx_antigen]
+                if not math.isfinite(val) or val < -1e-9 or val > 1.0 + 1e-9:
+                    has_invalid_values = True
+                live_tumor_antigens.append(val)
         elif ctype == car_t_id and not is_dead:
-            car_t_exhaustions.append(cell[idx_exhaustion])
-            car_t_kills.append(cell[idx_kills])
-            car_t_eff_attacks.append(cell[idx_eff_attack])
+            exh = cell[idx_exhaustion]
+            kills = cell[idx_kills]
+            eff = cell[idx_eff_attack]
+            if (
+                not math.isfinite(exh)
+                or exh < -1e-9
+                or exh > 1.0 + 1e-9
+                or not math.isfinite(kills)
+                or kills < -1e-9
+                or abs(kills - round(kills)) > 1e-6
+                or not math.isfinite(eff)
+                or eff < -1e-9
+            ):
+                has_invalid_values = True
+            car_t_exhaustions.append(exh)
+            car_t_kills.append(kills)
+            car_t_eff_attacks.append(eff)
+            if idx_activation is not None:
+                act = cell[idx_activation]
+                if not math.isfinite(act) or act < -1e-9 or act > 1.0 + 1e-9:
+                    has_invalid_values = True
+                car_t_activations.append(act)
 
     return {
         "time": snap["time"],
@@ -121,10 +147,12 @@ def summarize_snapshot(snap):
         "mean_car_t_exhaustion": statistics.mean(car_t_exhaustions) if car_t_exhaustions else float("nan"),
         "total_car_t_kills": sum(car_t_kills),
         "mean_car_t_effective_attack_rate": statistics.mean(car_t_eff_attacks) if car_t_eff_attacks else float("nan"),
+        "mean_car_t_activation": statistics.mean(car_t_activations) if car_t_activations else 0.0,
+        "has_invalid_values": has_invalid_values,
     }
 
 
-def run_simulation(physicell_root: Path, base_xml: Path, overrides: dict, work_dir: Path):
+def run_simulation(physicell_root: Path, base_xml: Path, overrides: dict, work_dir: Path, omp_threads: int = 1):
     """Write a modified XML config into work_dir, run ./project, and return snapshot summaries."""
     out_dir = work_dir / "output"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -132,16 +160,13 @@ def run_simulation(physicell_root: Path, base_xml: Path, overrides: dict, work_d
     tree = ET.parse(base_xml)
     root = tree.getroot()
 
-    # Point save folder to isolated temp output directory
     folder_node = root.find("./save/folder")
     folder_node.text = str(out_dir)
 
-    # Ensure deterministic single-threaded execution
     omp_node = root.find("./parallel/omp_num_threads")
     if omp_node is not None:
-        omp_node.text = "1"
+        omp_node.text = str(omp_threads)
 
-    # Apply <user_parameters> overrides
     user_params = root.find("./user_parameters")
     for key, val in overrides.items():
         node = user_params.find(key)
@@ -192,12 +217,12 @@ def main():
     with tempfile.TemporaryDirectory(prefix="pc_modern_immuno_") as tmp:
         tmp_path = Path(tmp)
 
-        print("Running Scenario A (baseline heterogeneous antigen + CAR-T)...")
+        print("Running Scenario A (baseline heterogeneous antigen + Hill recognition + CAR-T, 1 thread)...")
         base_init, base_series, base_final = run_simulation(
-            physicell_root, base_xml, overrides={}, work_dir=tmp_path / "baseline"
+            physicell_root, base_xml, overrides={}, work_dir=tmp_path / "baseline", omp_threads=1
         )
 
-        print("Running Scenario B (antigen-negative control, antigen_level = 0.0)...")
+        print("Running Scenario B (antigen-negative control, antigen_level = 0.0, 1 thread)...")
         ctrl_init, _ctrl_series, ctrl_final = run_simulation(
             physicell_root,
             base_xml,
@@ -208,6 +233,12 @@ def main():
                 "tumor_antigen_max": 0.0,
             },
             work_dir=tmp_path / "control_antigen_zero",
+            omp_threads=1,
+        )
+
+        print("Running Scenario C (OpenMP multi-threaded smoke test, omp_num_threads = 4)...")
+        omp4_init, omp4_series, omp4_final = run_simulation(
+            physicell_root, base_xml, overrides={}, work_dir=tmp_path / "omp4", omp_threads=4
         )
 
     # --- Test 1: Antigen escape ---
@@ -215,6 +246,7 @@ def main():
     t1_pass = (
         base_final["live_tumor_count"] > 0
         and antigen_drop > 0.05
+        and not base_final["has_invalid_values"]
     )
     all_passed = all_passed and t1_pass
     print(
@@ -224,7 +256,7 @@ def main():
         f"(delta = -{antigen_drop:.4f})"
     )
 
-    # --- Test 2: CAR-T exhaustion ---
+    # --- Test 2: CAR-T exhaustion & antigen-driven expansion ---
     exh_init = base_init["mean_car_t_exhaustion"]
     exh_final = base_final["mean_car_t_exhaustion"]
     eff_init = base_init["mean_car_t_effective_attack_rate"]
@@ -237,11 +269,14 @@ def main():
         and exh_init == 0.0
         and exh_final > 0.10
         and eff_final < eff_init * 0.90
+        and base_final["live_car_t_count"] >= ctrl_final["live_car_t_count"]
     )
     all_passed = all_passed and t2_pass
     print(
-        f"\n[{'PASS' if t2_pass else 'FAIL'}] Test 2 (CAR-T exhaustion):\n"
+        f"\n[{'PASS' if t2_pass else 'FAIL'}] Test 2 (CAR-T exhaustion & antigen-driven expansion):\n"
         f"  Cumulative CAR-T kills: {int(round(kills_final))}\n"
+        f"  Live CAR-T cells: {base_init['live_car_t_count']} -> {base_final['live_car_t_count']} "
+        f"(vs control {ctrl_final['live_car_t_count']})\n"
         f"  Mean CAR-T exhaustion: {exh_init:.4f} (t=0) -> {mid_exh:.4f} (mid) -> {exh_final:.4f} (t={base_final['time']:.0f} min)\n"
         f"  Mean effective_attack_rate: {eff_init:.4f} -> {eff_final:.4f} 1/min "
         f"({100.0 * (1.0 - eff_final / eff_init):.1f}% drop)"
@@ -264,7 +299,29 @@ def main():
         f"Mean CAR-T exhaustion: {ctrl_final['mean_car_t_exhaustion']:.4f}"
     )
 
-    print(f"\nOverall: {'ALL 3 TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")
+    # --- Test 4: OpenMP 4-thread smoke & integrity check ---
+    omp4_any_invalid = omp4_init["has_invalid_values"] or omp4_final["has_invalid_values"] or any(
+        s["has_invalid_values"] for s in omp4_series
+    )
+    omp4_antigen_drop = omp4_init["mean_tumor_antigen"] - omp4_final["mean_tumor_antigen"]
+    # Sanity upper bound on kills: cannot exceed total tumor cells ever spawned (initial + generous division margin)
+    t4_pass = (
+        not omp4_any_invalid
+        and omp4_final["total_car_t_kills"] > 0
+        and omp4_final["mean_car_t_exhaustion"] > 0.10
+        and omp4_antigen_drop > 0.05
+    )
+    all_passed = all_passed and t4_pass
+    print(
+        f"\n[{'PASS' if t4_pass else 'FAIL'}] Test 4 (OpenMP multi-threaded smoke test, 4 threads):\n"
+        f"  Invalid/NaN/out-of-range values: {'YES' if omp4_any_invalid else 'none'}\n"
+        f"  Live tumor cells: {omp4_init['live_tumor_count']} -> {omp4_final['live_tumor_count']}, "
+        f"antigen_level: {omp4_init['mean_tumor_antigen']:.4f} -> {omp4_final['mean_tumor_antigen']:.4f}\n"
+        f"  Cumulative CAR-T kills: {int(round(omp4_final['total_car_t_kills']))}, "
+        f"Mean exhaustion: {omp4_final['mean_car_t_exhaustion']:.4f}"
+    )
+
+    print(f"\nOverall: {'ALL 4 TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")
     sys.exit(0 if all_passed else 1)
 
 

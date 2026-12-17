@@ -29,7 +29,7 @@
     <save>
         <folder>output</folder>
         <full_data>
-            <interval units="min">120</interval>
+            <interval units="min">60</interval>
             <enable>true</enable>
         </full_data>
         <SVG>
@@ -207,6 +207,7 @@
                 <exhaustion conserved="false" units="dimensionless" description="CAR-T functional exhaustion in [0, 1]">0.0</exhaustion>
                 <kill_count conserved="false" units="dimensionless" description="Cumulative tumor kills by this CAR-T cell">0.0</kill_count>
                 <effective_attack_rate conserved="false" units="1/min" description="Current exhaustion-scaled attack initiation rate">0.0</effective_attack_rate>
+                <activation conserved="false" units="dimensionless" description="CAR-T antigen-engagement activation in [0, 1]">0.0</activation>
             </custom_data>
         </cell_definition>
 
@@ -333,6 +334,7 @@
                 <exhaustion conserved="false" units="dimensionless" description="CAR-T functional exhaustion in [0, 1]">0.0</exhaustion>
                 <kill_count conserved="false" units="dimensionless" description="Cumulative tumor kills by this CAR-T cell">0.0</kill_count>
                 <effective_attack_rate conserved="false" units="1/min" description="Current exhaustion-scaled attack initiation rate">0.25</effective_attack_rate>
+                <activation conserved="false" units="dimensionless" description="CAR-T antigen-engagement activation in [0, 1]">0.0</activation>
             </custom_data>
         </cell_definition>
     </cell_definitions>
@@ -362,22 +364,30 @@
         <car_t_ring_inner_radius type="double" units="micron" description="Inner radius for initial CAR-T placement">0.0</car_t_ring_inner_radius>
         <car_t_ring_outer_radius type="double" units="micron" description="Outer radius for initial CAR-T placement">130.0</car_t_ring_outer_radius>
 
-        <!-- ModernImmunotherapy: Tumor antigen heterogeneity and escape -->
+        <!-- ModernImmunotherapy: Tumor antigen heterogeneity, Hill recognition, and escape -->
         <tumor_antigen_mean type="double" units="dimensionless" description="Mean initial tumor antigen_level in [0, 1]">0.55</tumor_antigen_mean>
         <tumor_antigen_std type="double" units="dimensionless" description="Std dev of initial tumor antigen_level">0.30</tumor_antigen_std>
         <tumor_antigen_min type="double" units="dimensionless" description="Minimum clamped initial tumor antigen_level">0.0</tumor_antigen_min>
         <tumor_antigen_max type="double" units="dimensionless" description="Maximum clamped initial tumor antigen_level">1.0</tumor_antigen_max>
         <antigen_mutation_probability type="double" units="dimensionless" description="Probability a daughter tumor cell downregulates antigen on division">0.20</antigen_mutation_probability>
         <antigen_downregulation_step type="double" units="dimensionless" description="Antigen reduction step when downregulation occurs">0.25</antigen_downregulation_step>
+        <use_hill_antigen_recognition type="bool" units="none" description="Use Hill threshold A^n / (K^n + A^n) instead of linear antigen scaling">true</use_hill_antigen_recognition>
+        <antigen_hill_half_max type="double" units="dimensionless" description="Half-maximal antigen density K for Hill recognition">0.35</antigen_hill_half_max>
+        <antigen_hill_coefficient type="double" units="dimensionless" description="Hill steepness coefficient n for antigen recognition">3.0</antigen_hill_coefficient>
 
-        <!-- ModernImmunotherapy: CAR-T killing and exhaustion kinetics -->
-        <car_t_base_attack_rate type="double" units="1/min" description="Baseline CAR-T attack initiation rate against antigen=1 target">0.25</car_t_base_attack_rate>
-        <car_t_base_damage_rate type="double" units="1/min" description="Baseline CAR-T damage delivery rate against antigen=1 target">1.0</car_t_base_damage_rate>
+        <!-- ModernImmunotherapy: CAR-T killing, exhaustion, and antigen-driven expansion -->
+        <car_t_base_attack_rate type="double" units="1/min" description="Baseline CAR-T attack initiation rate at saturating antigen">0.25</car_t_base_attack_rate>
+        <car_t_base_damage_rate type="double" units="1/min" description="Baseline CAR-T damage delivery rate once engaged">1.0</car_t_base_damage_rate>
         <tumor_damage_kill_threshold type="double" units="dimensionless" description="Cumulative damage required to trigger tumor apoptosis">5.0</tumor_damage_kill_threshold>
         <car_t_kill_rate_floor type="double" units="dimensionless" description="Minimum potency multiplier when exhaustion reaches 1.0">0.10</car_t_kill_rate_floor>
         <car_t_exhaustion_per_kill type="double" units="dimensionless" description="Exhaustion increment per tumor cell killed">0.25</car_t_exhaustion_per_kill>
         <car_t_exhaustion_per_attack_min type="double" units="1/min" description="Exhaustion accumulation rate per minute of active attack">0.002</car_t_exhaustion_per_attack_min>
         <car_t_exhaustion_decay_rate type="double" units="1/min" description="Exhaustion recovery rate per minute while not attacking">0.0002</car_t_exhaustion_decay_rate>
-        <car_t_base_proliferation_rate type="double" units="1/min" description="Baseline CAR-T proliferation rate at zero exhaustion">0.0006</car_t_base_proliferation_rate>
+        <car_t_base_proliferation_rate type="double" units="1/min" description="Baseline CAR-T proliferation rate at zero activation and zero exhaustion">0.0001</car_t_base_proliferation_rate>
+        <car_t_antigen_expansion_enabled type="bool" units="none" description="Enable antigen-engagement-driven CAR-T proliferation boost">true</car_t_antigen_expansion_enabled>
+        <car_t_activation_proliferation_boost type="double" units="1/min" description="Additional CAR-T proliferation rate at full activation (scaled by 1 - exhaustion)">0.0015</car_t_activation_proliferation_boost>
+        <car_t_activation_per_kill type="double" units="dimensionless" description="Activation increment per completed tumor kill">0.45</car_t_activation_per_kill>
+        <car_t_activation_per_attack_min type="double" units="1/min" description="Activation accumulation rate per minute of active attack">0.02</car_t_activation_per_attack_min>
+        <car_t_activation_decay_rate type="double" units="1/min" description="Activation decay rate per minute while resting">0.002</car_t_activation_decay_rate>
     </user_parameters>
 </PhysiCell_settings>

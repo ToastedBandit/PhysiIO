@@ -1,32 +1,59 @@
-# PhysiCell Modern Immunotherapy (`v0.1`)
+# PhysiCell Modern Immunotherapy (`v0.1.1`)
 
-A reusable, library-first **modern immunotherapy module** for [PhysiCell](https://github.com/MathCancer/PhysiCell), prototyping **CAR-T functional exhaustion** and **tumor antigen escape** in a standalone PhysiCell user project.
+A reusable, library-first **modern immunotherapy module** for [PhysiCell](https://github.com/MathCancer/PhysiCell), modeling **CAR-T functional exhaustion**, **antigen-driven CAR-T expansion**, and **tumor antigen escape** in a standalone PhysiCell user project.
 
-Built with **zero core-engine edits** (`core/`, `BioFVM/`, and the root `Makefile` remain untouched) and cleanly separated under `namespace ModernImmunotherapy` so it can be promoted into a formal PhysiCell `addons/` module without rewriting the mechanics.
+Built with **zero core-engine edits** (`core/`, `BioFVM/`, and the root `Makefile` remain untouched) and cleanly decoupled under `namespace ModernImmunotherapy` so it can be bound to any custom cell types or promoted into a formal PhysiCell `addons/` module without rewriting the mechanics.
+
+![Tumor clearance, antigen escape, and CAR-T exhaustion summary](docs/assets/v0.1_summary.png)
 
 ---
 
-## Biological Scope (v0.1)
+## Plug Into Your Own Model (10-Line Integration)
 
-The module models two interacting cell populations in 2D (or 3D):
+`ModernImmunotherapy` does not hardcode `"tumor_cell"` or `"car_t_cell"` internally. Drop `modern_immunotherapy.{h,cpp}` into your `custom_modules/` and bind it to your own XML cell definitions (e.g., `"myeloma_plasma_cell"` and `"bcma_car_t"`):
 
-### 1. `tumor_cell` (Antigen Heterogeneity & Escape)
+```cpp
+#include "./modern_immunotherapy.h"
+
+// Inside create_cell_types(), after build_cell_definitions_maps():
+auto cfg = ModernImmunotherapy::load_config_from_parameters();
+ModernImmunotherapy::configure( cfg );
+ModernImmunotherapy::register_cell_definitions( "myeloma_plasma_cell", "bcma_car_t" );
+
+// Inside setup_tissue(), when spawning cells:
+ModernImmunotherapy::initialize_tumor_cell( pMyelomaCell );
+ModernImmunotherapy::initialize_car_t_cell( pCarTCell );
+```
+
+---
+
+## Biological Scope (`v0.1.1`)
+
+### 1. Tumor Population (Antigen Heterogeneity, Threshold Recognition & Escape)
 - **Custom variable:** `antigen_level` $\in [0.0, 1.0]$, initialized from a configurable clamped normal distribution across the tumor population.
-- **Native immunogenicity coupling:** Each tumor cell's `antigen_level` directly sets its PhysiCell `immunogenicities[car_t_cell]`, so antigen-negative (`antigen_level = 0.0`) cells are invisible to CAR-T attack initiation.
-- **Heritable antigen escape on division:** Via PhysiCell's `cell_division_function`, daughter cells inherit the parent's `antigen_level` with a configurable probability (`antigen_mutation_probability`) of downregulating antigen by `antigen_downregulation_step` (clamped to `[0.0, 1.0]`).
+- **Single-scaled Hill-function recognition:** Each tumor cell's `antigen_level` ($A$) maps to its native PhysiCell `immunogenicities[effector]` **once** at the attack-initiation gate (avoiding unintended $A^2$ double-scaling):
+
+$$
+f(A) = \frac{A^n}{K^n + A^n} \quad (\text{with } f(0) = 0)
+$$
+
+where $K$ (`antigen_hill_half_max`) sets the antigen-density recognition threshold and $n$ (`antigen_hill_coefficient`) sets the Hill steepness. Set `use_hill_antigen_recognition = false` to fall back to linear $f(A) = A$.
+
+- **Heritable antigen escape on division:** Via PhysiCell's `cell_division_function`, daughter cells inherit the parent's `antigen_level` with probability `antigen_mutation_probability` of downregulating antigen by `antigen_downregulation_step` (clamped to `[0.0, 1.0]`).
 - **Chemokine secretion:** Tumor cells secrete `chemokine` to recruit motile CAR-T cells into the tumor mass, ensuring even antigen-negative control tumors are physically contacted by CAR-T cells.
 
-### 2. `car_t_cell` (Effector Killing & Exhaustion)
+### 2. CAR-T Population (Effector Killing, Exhaustion & Antigen-Driven Expansion)
 - **Custom variables:**
   - `exhaustion` $\in [0.0, 1.0]$ (starts at `0.0`)
+  - `activation` $\in [0.0, 1.0]$ (antigen-engagement state driving proliferation boost; starts at `0.0`)
   - `kill_count` (cumulative tumor kills by this CAR-T cell; starts at `0`)
   - `effective_attack_rate` (current exhaustion-scaled attack initiation rate in `1/min`)
 - **Sustained-attack exhaustion & recovery:**
-  - Active engagement accumulates `car_t_exhaustion_per_attack_min * dt`.
-  - When resting (no active attack target), exhaustion gradually decays at `car_t_exhaustion_decay_rate * dt`.
-- **Proliferation suppression:** CAR-T division rate scales linearly with `(1.0 - exhaustion)`. Daughter cells inherit epigenetic `exhaustion` while starting their own `kill_count` at `0`.
+  - Active engagement accumulates `car_t_exhaustion_per_attack_min * dt` and `car_t_activation_per_attack_min * dt`.
+  - When resting (no active attack target), exhaustion decays at `car_t_exhaustion_decay_rate * dt` and activation decays at `car_t_activation_decay_rate * dt`.
+- **Antigen-driven expansion with exhaustion suppression:** When `car_t_antigen_expansion_enabled = true`, CAR-T proliferation is boosted by target engagement (`activation`) and suppressed as `exhaustion` approaches `1.0`. Daughter cells inherit `exhaustion` and `activation`, while starting their own `kill_count` at `0`.
 
-#### Dual-Gated Killing Potency
+#### Killing & Expansion Kinetics
 
 Effector potency (bounded below by `car_t_kill_rate_floor`):
 
@@ -34,19 +61,25 @@ $$
 \text{potency} = \max\big(\text{kill rate floor}, 1.0 - \text{exhaustion}\big)
 $$
 
-Attack initiation probability per step (scales with `car_t_base_attack_rate`, effector potency, and target `antigen_level`):
+Attack initiation probability per step (antigen recognition $f(A)$ applied once via PhysiCell `immunogenicities`):
 
 $$
-P(\text{start attack}) = (\text{base attack rate} \cdot \text{potency}) \cdot \text{antigen level} \cdot \Delta t
+P(\text{start attack}) = (\text{base attack rate} \cdot \text{potency}) \cdot f(A) \cdot \Delta t
 $$
 
-Damage delivery rate during an active attack (scales with `car_t_base_damage_rate`, target `antigen_level`, and effector potency):
+Damage delivery rate once engaged in an immunological synapse (scales with effector potency only):
 
 $$
-\text{attack damage rate} = \text{base damage rate} \cdot \text{antigen level} \cdot \text{potency}
+\text{attack damage rate} = \text{base damage rate} \cdot \text{potency}
 $$
 
-When a target tumor cell's cumulative `cell_integrity.damage` reaches `tumor_damage_kill_threshold`, apoptosis is triggered, `kill_count` increments by `1`, and `exhaustion` increases by `car_t_exhaustion_per_kill`.
+Antigen-driven CAR-T proliferation rate:
+
+$$
+r_{\text{prolif}} = \big(\text{base proliferation} + \text{activation boost} \cdot \text{activation}\big) \cdot (1.0 - \text{exhaustion})
+$$
+
+When a target tumor cell's cumulative `cell_integrity.damage` reaches `tumor_damage_kill_threshold`, apoptosis is triggered atomically inside a named OpenMP critical section (`modern_immunotherapy_kill`) so concurrent attackers never race or double-count kills; the crediting CAR-T cell increments `kill_count`, adds `car_t_exhaustion_per_kill`, and adds `car_t_activation_per_kill`.
 
 ---
 
@@ -54,9 +87,11 @@ When a target tumor cell's cumulative `cell_integrity.damage` reaches `tumor_dam
 
 ```text
 physicell-modern-immunotherapy/
-├── README.md                              # Project overview, parameters, and quickstart
+├── README.md                              # Project overview, equations, parameters, and quickstart
 ├── docs/
-│   └── ARCHITECTURE.md                    # Lifecycle hooks, MultiCellDS alignment, and addon promotion guide
+│   ├── ARCHITECTURE.md                    # Lifecycle hooks, OpenMP safety, MultiCellDS alignment, addon guide
+│   └── assets/
+│       └── v0.1_summary.png               # 2-panel summary plot (treatment vs control)
 ├── config/
 │   └── PhysiCell_settings.xml             # Cell definitions, microenvironment, and <user_parameters>
 ├── custom_modules/
@@ -64,8 +99,10 @@ physicell-modern-immunotherapy/
 │   ├── modern_immunotherapy.cpp           # Immunotherapy mechanics implementation
 │   ├── custom.h                           # Thin PhysiCell project header
 │   └── custom.cpp                         # Thin scene-initialization wrapper delegating to library
+├── scripts/
+│   └── plot_results.py                    # Reproduces docs/assets/v0.1_summary.png
 ├── tests/
-│   └── verify_immunotherapy.py            # Stdlib-only automated verification suite (3 emergent tests)
+│   └── verify_immunotherapy.py            # Stdlib-only verification suite (4 tests incl. 4-thread OpenMP)
 ├── main.cpp                               # Standard PhysiCell entrypoint (make load compatible)
 └── Makefile                               # Builds custom.o + modern_immunotherapy.o
 ```
@@ -81,7 +118,7 @@ physicell-modern-immunotherapy/
 
 ### 1. Place inside `PhysiCell/user_projects/`
 ```bash
-git clone <your-repo-url> /path/to/PhysiCell/user_projects/physicell-modern-immunotherapy
+git clone https://github.com/ToastedBandit/physicell-modern-immunotherapy.git /path/to/PhysiCell/user_projects/physicell-modern-immunotherapy
 ```
 
 ### 2. Load, Compile, and Run
@@ -92,10 +129,11 @@ make -j4
 ./project
 ```
 
-### 3. Run Automated Verification Tests
+### 3. Run Automated Verification Tests & Regenerate Plot
 From the root `PhysiCell/` directory (after compiling `./project`):
 ```bash
 python3 user_projects/physicell-modern-immunotherapy/tests/verify_immunotherapy.py
+python3 user_projects/physicell-modern-immunotherapy/scripts/plot_results.py
 ```
 
 ### 4. Clean Up Parent PhysiCell Repo (Optional)
@@ -107,7 +145,8 @@ make reset && make data-cleanup
 
 ## Configuration Parameters (`config/PhysiCell_settings.xml`)
 
-All biological parameters live under `<user_parameters>` (no hardcoded magic numbers):
+> [!NOTE]
+> **Accelerated Verification Regime:** The default XML parameters below (12-hour horizon, rapid tumor division rate `0.0012 1/min`, and `antigen_mutation_probability = 0.20`) are tuned for fast, deterministic automated verification (~1.5 s per run) and represent rapid transcriptional antigen downregulation or trogocytosis rather than physiological multiple-myeloma or solid-tumor doubling times. For physiological multi-day simulations, scale `max_time`, cycle rates, and `antigen_mutation_probability` accordingly.
 
 | Parameter | Default | Units | Description |
 | --- | --- | --- | --- |
@@ -122,26 +161,35 @@ All biological parameters live under `<user_parameters>` (no hardcoded magic num
 | `tumor_antigen_max` | `1.0` | dimensionless | Upper clamp on initial `antigen_level` |
 | `antigen_mutation_probability` | `0.20` | dimensionless | Probability of antigen downregulation on tumor division |
 | `antigen_downregulation_step` | `0.25` | dimensionless | Magnitude of `antigen_level` drop on downregulation |
-| `car_t_base_attack_rate` | `0.25` | 1/min | Baseline attack initiation rate against `antigen_level = 1.0` |
-| `car_t_base_damage_rate` | `1.0` | 1/min | Baseline damage delivery rate against `antigen_level = 1.0` |
+| `use_hill_antigen_recognition` | `true` | none | Toggle Hill threshold $A^n/(K^n+A^n)$ vs linear $A$ |
+| `antigen_hill_half_max` | `0.35` | dimensionless | Half-maximal antigen density $K$ |
+| `antigen_hill_coefficient` | `3.0` | dimensionless | Hill steepness coefficient $n$ |
+| `car_t_base_attack_rate` | `0.25` | 1/min | Baseline attack initiation rate at saturating antigen |
+| `car_t_base_damage_rate` | `1.0` | 1/min | Baseline damage delivery rate once engaged |
 | `tumor_damage_kill_threshold` | `5.0` | dimensionless | Cumulative damage required to trigger tumor apoptosis |
 | `car_t_kill_rate_floor` | `0.10` | dimensionless | Minimum potency multiplier at `exhaustion = 1.0` |
 | `car_t_exhaustion_per_kill` | `0.25` | dimensionless | Exhaustion added per completed tumor kill |
 | `car_t_exhaustion_per_attack_min` | `0.002` | 1/min | Exhaustion accumulated per minute of active attack |
 | `car_t_exhaustion_decay_rate` | `0.0002` | 1/min | Exhaustion recovery rate per minute while resting |
-| `car_t_base_proliferation_rate` | `0.0006` | 1/min | Baseline CAR-T proliferation rate at `exhaustion = 0.0` |
+| `car_t_base_proliferation_rate` | `0.0001` | 1/min | Baseline CAR-T proliferation rate at zero activation/exhaustion |
+| `car_t_antigen_expansion_enabled` | `true` | none | Enable antigen-engagement-driven CAR-T expansion |
+| `car_t_activation_proliferation_boost` | `0.0015` | 1/min | Additional CAR-T proliferation rate at full activation |
+| `car_t_activation_per_kill` | `0.45` | dimensionless | Activation increment per completed tumor kill |
+| `car_t_activation_per_attack_min` | `0.02` | 1/min | Activation accumulation rate per minute of active attack |
+| `car_t_activation_decay_rate` | `0.002` | 1/min | Activation decay rate per minute while resting |
 
-Determinism is controlled in `<options><random_seed>42</random_seed></options>` and `<parallel><omp_num_threads>1</omp_num_threads></parallel>`.
+Determinism is controlled via `<options><random_seed>42</random_seed></options>` and `<parallel><omp_num_threads>1</omp_num_threads></parallel>`.
 
 ---
 
 ## Automated Verification Suite
 
-`tests/verify_immunotherapy.py` runs `./project` in two isolated temporary directories, parses the MultiCellDS v2 XML and MATLAB v4 `*_cells.mat` outputs directly, and asserts three emergent behaviors:
+`tests/verify_immunotherapy.py` runs `./project` in isolated temporary directories, parses MultiCellDS v2 XML and MATLAB v4 `*_cells.mat` outputs directly, and asserts four checks:
 
-1. **Test 1 — Antigen Escape:** Mean `antigen_level` of surviving live tumor cells at `t = 720 min` is measurably lower than at `t = 0` (baseline: `0.5020 -> 0.0273`, live tumor `120 -> 26`).
-2. **Test 2 — CAR-T Exhaustion:** Cumulative kills rise (`114`), mean `exhaustion` increases over time (`0.0000 -> 0.6498 (mid) -> 0.6297 (final)`), and mean `effective_attack_rate` drops accordingly (`0.2500 -> 0.0939 1/min`, `-62.4%`).
-3. **Test 3 — Antigen-Negative Control:** With `antigen_level = 0.0` for all tumor cells, CAR-T cells record `0` kills and `0.0000` exhaustion, and the tumor expands unimpeded (`120 -> 287` live tumor cells).
+1. **Test 1 — Antigen Escape (`1 thread`):** Mean `antigen_level` of surviving live tumor cells drops from `0.5020` to `0.0199` (`delta = -0.4820`; live tumor `120 -> 29`).
+2. **Test 2 — CAR-T Exhaustion & Expansion (`1 thread`):** Cumulative kills reach `111`, CAR-T count expands (`40 -> 46` vs `43` in control), mean `exhaustion` rises (`0.0000 -> 0.6179 (mid) -> 0.5731 (final)`), and mean `effective_attack_rate` drops `57.1%` (`0.2500 -> 0.1074 1/min`).
+3. **Test 3 — Antigen-Negative Control (`1 thread`):** With `antigen_level = 0.0`, CAR-T cells record `0` kills and `0.0000` exhaustion while the tumor grows unimpeded (`120 -> 268`).
+4. **Test 4 — OpenMP Multi-Threaded Smoke Test (`omp_num_threads = 4`):** Confirms zero crashes, zero NaN/Inf/out-of-range states, integer kill counts (`113`), and consistent emergent antigen escape (`0.5020 -> 0.0234`) and exhaustion (`0.5652`).
 
 ---
 

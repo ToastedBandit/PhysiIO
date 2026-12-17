@@ -11,6 +11,7 @@ project.exe
 output/
 *.svg
 *.png
+!docs/assets/*.png
 *.jpg
 *.mp4
 *.gif
