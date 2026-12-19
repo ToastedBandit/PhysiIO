@@ -50,6 +50,18 @@ void create_cell_types( void )
 		PhysiIO::register_pair( "healthy_bystander", cfg.effector_cell_name, bystander_cfg );
 	}
 
+	// Optional v0.8 sequential antigen-switch showcase: bind gprc5d_car_t (targets Antigen B) if defined in XML
+	if( find_cell_definition( "gprc5d_car_t" ) != NULL )
+	{
+		PhysiIO::PairConfig switch_cfg = cfg;
+		switch_cfg.effector_cell_name = "gprc5d_car_t";
+		switch_cfg.target_antigen_channel = "antigen_b";
+		switch_cfg.dual_target_enabled = false;
+		switch_cfg.car_t_reinfusion_time_min = -1.0;
+		switch_cfg.car_t_reinfusion_count = 0;
+		PhysiIO::register_pair( cfg.target_cell_name, "gprc5d_car_t", switch_cfg );
+	}
+
 	display_cell_definitions( std::cout );
 }
 

@@ -1,8 +1,8 @@
-# PhysiIO (`v0.7`)
+# PhysiIO (`v0.8`)
 
 [![PhysiIO CI](https://github.com/ToastedBandit/PhysiIO/actions/workflows/ci.yml/badge.svg)](https://github.com/ToastedBandit/PhysiIO/actions/workflows/ci.yml)
 
-A reusable, library-first **immuno-oncology user project and template** for [PhysiCell](https://github.com/MathCancer/PhysiCell), implementing **CAR-T functional exhaustion & AICD attrition**, **fractionated CAR-T re-infusion**, **antigen-driven clonal expansion**, **tumor antigen escape**, **dual-target (`OR` / `AND`-gate) bystander sparing**, **timed BiTE & anti-PD-1 dosing**, **PD-1/PD-L1 checkpoint blockade**, **`IFN-gamma` / `IL-2` cytokine feedback**, and **3D solid-tumor TGF-beta TME immune exclusion & blockade**.
+A reusable, library-first **immuno-oncology user project and template** for [PhysiCell](https://github.com/MathCancer/PhysiCell), implementing **CAR-T functional exhaustion & AICD attrition**, **fractionated CAR-T re-infusion & sequential antigen-switch therapy (`BCMA -> GPRC5D`)**, **antigen-driven clonal expansion**, **tumor antigen escape**, **dual-target (`OR` / `AND`-gate) bystander sparing**, **timed BiTE & anti-PD-1 dosing**, **PD-1/PD-L1 checkpoint blockade**, **`IFN-gamma` / `IL-2` cytokine feedback**, and **3D solid-tumor TGF-beta TME immune exclusion & blockade**.
 
 Built with **zero core-engine edits** (`core/`, `BioFVM/`, and the root `Makefile` remain untouched), `PhysiIO` drops cleanly into `user_projects/` via `make load PROJ=PhysiIO` and is architected around **per-pair `(target, effector)` binding** under `namespace PhysiIO` so a single simulation can register multiple distinct effector/target pairs.
 
@@ -40,7 +40,7 @@ PhysiIO::initialize_effector_cell( pCarTCell );
 
 ---
 
-## Biological Scope (`v0.6`)
+## Biological Scope (`v0.8`)
 
 All optional immuno-oncology modules are controlled by clean boolean toggles in `<user_parameters>`, so single-antigen behavior works out of the box.
 
@@ -86,7 +86,7 @@ $$
 - **Exhaustion-induced CAR-T attrition (`car_t_aicd_rate`):** Heavily exhausted CAR-T cells undergo activation-induced cell death (AICD) via a Hill apoptosis term $r_{\text{AICD}} = r_{\text{max}} \cdot \frac{E^2}{K_{\text{AICD}}^2 + E^2}$, producing realistic multi-day effector contraction.
 - **Timed drug dosing windows:** Optional `anti_pd1_dose_start_min` / `end_min` and `bite_dose_start_min` / `end_min` parameters allow delayed checkpoint rescue or pulsed BiTE dosing (`end_min < 0` = continuous).
 - **Solid-tumor TGF-beta TME immune exclusion (`tme_suppression_enabled`):** Tumor cells secrete diffusing `tgf_beta` into BioFVM, suppressing CAR-T migration speed (`tgf_beta_motility_suppression` down to `car_t_tme_speed_floor`), cytotoxic potency, and proliferation via a Hill suppression term (blocked by optional `anti_tgf_beta` therapy).
-- **Fractionated CAR-T re-infusion (`car_t_reinfusion_time_min`, `car_t_reinfusion_count`):** Schedules a second wave of fresh, unexhausted effector cells (2D annulus or 3D spherical shell) mid-simulation via `PhysiIO::step_scheduled_reinfusions(current_time)` to rescue AICD-driven relapse.
+- **Fractionated CAR-T re-infusion & sequential antigen-switch therapy (`car_t_reinfusion_time_min`, `car_t_reinfusion_count`, `car_t_reinfusion_effector_name`):** Schedules a second wave of fresh effector cells (2D annulus or 3D spherical shell) mid-simulation via `PhysiIO::step_scheduled_reinfusions(current_time)` to rescue AICD-driven relapse or switch to a second antigen target (e.g., `BCMA -> GPRC5D` via `target_antigen_channel = "antigen_b"`) to eradicate antigen-negative escape clones.
 - **OpenMP safety:** Lethal damage attribution (`pTarget->phenotype.death.dead == false` check + `pTarget->start_death(...)`) executes atomically inside `#pragma omp critical(physi_io_kill)` so concurrent attackers on different threads never race or double-count kills.
 
 ---
@@ -108,7 +108,8 @@ PhysiIO/
 │   ├── PhysiCell_settings.xml                      # Fast 12-hour Accelerated Verification Regime (10 min saves)
 │   ├── PhysiCell_settings_physiological.xml        # 5-day physiological myeloma / CAR-T preset (60 min saves)
 │   ├── PhysiCell_settings_3D_spheroid.xml          # 3D tumor-spheroid rim-to-core infiltration preset
-│   └── PhysiCell_settings_bystander.xml            # 3-cell-type multi-pair bystander sparing preset (A+B+ vs A+B-)
+│   ├── PhysiCell_settings_bystander.xml            # 3-cell-type multi-pair bystander sparing preset (A+B+ vs A+B-)
+│   └── PhysiCell_settings_sequential_switch.xml    # Sequential antigen-switch therapy preset (BCMA -> GPRC5D)
 ├── custom_modules/
 │   ├── physi_io.h                                  # Public C++11 library API (namespace PhysiIO)
 │   ├── physi_io.cpp                                # Per-pair immunotherapy mechanics implementation
@@ -153,6 +154,9 @@ make -j4
 
 # 3-cell-type multi-pair bystander sparing showcase (tumor + healthy bystander + CAR-T):
 ./project ./config/PhysiCell_settings_bystander.xml
+
+# Sequential antigen-switch therapy showcase (Wave 1 BCMA CAR-T -> Wave 2 GPRC5D CAR-T):
+./project ./config/PhysiCell_settings_sequential_switch.xml
 ```
 
 ### 3. Run Unit Tests & Verification Suite
@@ -192,6 +196,7 @@ make reset && make data-cleanup
 > - [PhysiCell_settings_physiological.xml](config/PhysiCell_settings_physiological.xml) - **5-Day In Vitro / Aggressive Myeloma Cell-Line Regime** (~41 h *in vitro* myeloma line doubling time, `antigen_mutation_probability = 0.02`, 40-minute cytotoxic synapse, realistic protein/mAb tissue diffusion `1500 - 5000 um^2/min`, `checkpoint_enabled = true`, `cytokine_feedback_enabled = true`, `car_t_aicd_rate = 0.0004`, `60 min` saves).
 > - [PhysiCell_settings_3D_spheroid.xml](config/PhysiCell_settings_3D_spheroid.xml) - **3D Tumor-Spheroid Infiltration Benchmark** (outer CAR-T shell infiltrating a 3D tumor sphere).
 > - [PhysiCell_settings_bystander.xml](config/PhysiCell_settings_bystander.xml) - **3-Cell-Type Multi-Pair Bystander Sparing Showcase** (`tumor_cell` [A+, B+] + `healthy_bystander` [A+, B-] + `car_t_cell`).
+> - [PhysiCell_settings_sequential_switch.xml](config/PhysiCell_settings_sequential_switch.xml) - **Sequential Antigen-Switch Therapy Showcase** (`car_t_cell` targeting Antigen A / BCMA in Wave 1 -> `gprc5d_car_t` targeting Antigen B / GPRC5D in Wave 2 at 6 h).
 >
 > See [docs/PARAMETERS.md](docs/PARAMETERS.md) for literature citations, biophysical ranges, and which dimensionless parameters are phenomenological calibration targets.
 
@@ -213,6 +218,7 @@ make reset && make data-cleanup
 | `tgf_beta_motility_suppression` / `potency` | `0.85` / `0.70` | `0.85` / `0.70` | Max fractional CAR-T speed and potency suppression |
 | `anti_tgf_beta_global_concentration` | `0.0` | `0.0` | Global anti-TGF-beta blockade floor (combined with local substrate) |
 | `car_t_reinfusion_time_min` / `count` | `-1.0` / `0` | `-1.0` / `0` | Scheduled second CAR-T wave time (`< 0` = disabled) & cell count |
+| `car_t_reinfusion_effector_name` | `""` | `""` | Wave 2 effector type (empty = same effector; e.g., `gprc5d_car_t` for antigen switch) |
 | `tumor_antigen_b_mean` / `std` | `0.55` / `0.30` | `0.65` / `0.25` | Initial Antigen B (e.g., GPRC5D) distribution |
 | `checkpoint_enabled` | `false` | `true` | Enable tumor PD-L1 penalty & anti-PD-1 blockade |
 | `tumor_pd_l1_mean` | `0.20` | `0.25` | Baseline tumor `pd_l1_level` |
@@ -236,7 +242,7 @@ make reset && make data-cleanup
 
 The C++11 unit tests and end-to-end simulation verification suite run automatically in GitHub Actions CI (`seed = 42`, zero third-party Python dependencies):
 
-| Test | Status | v0.6 Metrics |
+| Test | Status | v0.8 Metrics |
 | --- | --- | --- |
 | **1. Antigen escape (1 thread)** | **PASS** | Live tumor: `120 -> 15`; mean `antigen_level`: `0.5218 -> 0.0000` (`delta = -0.5218`) |
 | **2. CAR-T exhaustion & clonal expansion** | **PASS** | Kills: `112`; CAR-T count: `40 -> 92` (`2.30x` vs control `42`); exhaustion: `0.0000 -> 0.3136 (mid) -> 0.2511`; `effective_attack_rate`: `-25.1%` |
@@ -251,9 +257,10 @@ The C++11 unit tests and end-to-end simulation verification suite run automatica
 | **11. Multi-pair 3-cell-type bystander sparing** | **PASS** | Single-target: bystander `60 -> 3` (off-tumor toxicity) vs AND-gate: tumor `0`, bystander `60 -> 65` |
 | **12. CAR-T AICD attrition & timed BiTE dosing** | **PASS** | AICD contraction: CAR-T `45 -> 4`; delayed BiTE (`start=360`): `0` kills at `t=360`, `207` kills at `t=720` |
 | **13. BioFVM diffusing `anti_pd1` substrate** | **PASS** | Spatial `anti_pd1` (`global=0.0`, BioFVM `IC=3.0`) rescues exhaustion & clears PD-L1-high tumor |
-| **14. XML & PhysiCell Studio schema check** | **PASS** | All 4 XML presets pass `<user_parameters>`, `<Dirichlet_options>`, `<advanced_chemotaxis>`, and `<custom_data>` alignment checks |
-| **15. 3D TGF-beta TME exclusion & rescue** | **PASS** | Untreated: early CAR-T radius `78.2 um`, tumor `90` vs `+ anti-TGF-beta`: radius `33.3 um`, tumor `38` |
+| **14. XML & PhysiCell Studio schema check** | **PASS** | All XML presets pass `<user_parameters>`, `<Dirichlet_options>`, `<advanced_chemotaxis>`, and `<custom_data>` alignment checks |
+| **15. 3D TGF-beta TME exclusion & rescue** | **PASS** | Untreated: early CAR-T radius `78.3 um`, tumor `70` vs `+ anti-TGF-beta`: radius `34.0 um`, tumor `13` |
 | **16. Fractionated CAR-T re-infusion rescue** | **PASS** | Single dose (AICD): tumor `62`, CAR-T `9` vs `+ Wave 2 (+40 at 6 h)`: tumor `0`, CAR-T `28` |
+| **17. Sequential antigen-switch (`BCMA -> GPRC5D`)** | **PASS** | Same-antigen Wave 2: `38` escape tumor (`AgA = 0.0097`) vs GPRC5D switch Wave 2: `0` tumor (`32` GPRC5D kills) |
 
 ---
 

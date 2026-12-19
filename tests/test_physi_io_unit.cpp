@@ -163,8 +163,24 @@ int main()
 	PhysiIO::PairConfig default_cfg;
 	check( default_cfg.car_t_reinfusion_time_min < 0.0 && default_cfg.car_t_reinfusion_count == 0,
 	       "Re-infusion is disabled by default" );
+	check( default_cfg.car_t_reinfusion_effector_name.empty(),
+	       "Re-infusion effector name defaults to empty (same effector)" );
 	check( PhysiIO::step_scheduled_reinfusions( 1000.0 ) == 0,
 	       "step_scheduled_reinfusions returns 0 when no pairs are registered" );
+
+	// 11. Single-target Antigen B channel (sequential antigen-switch Wave 2)
+	PhysiIO::PairConfig switch_cfg;
+	switch_cfg.dual_target_enabled = false;
+	switch_cfg.use_hill_antigen_recognition = true;
+	switch_cfg.antigen_b_hill_half_max = 0.35;
+	switch_cfg.antigen_b_hill_coefficient = 3.0;
+	switch_cfg.target_antigen_channel = "antigen_b";
+	check( near( PhysiIO::compute_target_recognition( switch_cfg, 1.0, 0.0 ), 0.0 ),
+	       "antigen_b channel returns 0.0 when Antigen A=1.0, Antigen B=0.0" );
+	check( near( PhysiIO::compute_target_recognition( switch_cfg, 0.0, 0.35 ), 0.5 ),
+	       "antigen_b channel returns 0.5 at Antigen B = K (even when Antigen A=0.0)" );
+	check( PhysiIO::compute_target_recognition( switch_cfg, 0.0, 0.85 ) > 0.9,
+	       "antigen_b channel strongly recognizes Antigen-A-negative, Antigen-B-high escape clone" );
 
 	if( g_failures == 0 )
 	{

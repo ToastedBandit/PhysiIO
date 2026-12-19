@@ -746,5 +746,6 @@
         <car_t_reinfusion_count type="int" units="none" description="Number of fresh CAR-T cells to infuse in the second wave">0</car_t_reinfusion_count>
         <car_t_reinfusion_inner_radius type="double" units="micron" description="Inner radius for re-infused CAR-T placement">60.0</car_t_reinfusion_inner_radius>
         <car_t_reinfusion_outer_radius type="double" units="micron" description="Outer radius for re-infused CAR-T placement">130.0</car_t_reinfusion_outer_radius>
+        <car_t_reinfusion_effector_name type="string" units="none" description="Effector cell type to infuse in wave 2 (empty = same effector)"></car_t_reinfusion_effector_name>
     </user_parameters>
 </PhysiCell_settings>

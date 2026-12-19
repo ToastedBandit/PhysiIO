@@ -99,6 +99,7 @@ def summarize_snapshot(snap):
     tumor_id = types["tumor_cell"]
     car_t_id = types["car_t_cell"]
     bystander_id = types.get("healthy_bystander", None)
+    switch_car_t_id = types.get("gprc5d_car_t", None)
 
     idx_pos = labels["position"]
     idx_type = labels["cell_type"]
@@ -115,6 +116,8 @@ def summarize_snapshot(snap):
     live_tumor_antigens_b = []
     live_tumor_pdl1 = []
     live_bystander_count = 0
+    live_switch_car_t_count = 0
+    switch_car_t_kills = []
     dead_tumor_count = 0
     car_t_exhaustions = []
     car_t_kills = []
@@ -154,6 +157,12 @@ def summarize_snapshot(snap):
                     live_tumor_pdl1.append(vp)
         elif bystander_id is not None and ctype == bystander_id and not is_dead:
             live_bystander_count += 1
+        elif switch_car_t_id is not None and ctype == switch_car_t_id and not is_dead:
+            live_switch_car_t_count += 1
+            kills = cell[idx_kills]
+            if not math.isfinite(kills) or kills < -1e-9:
+                has_invalid_values = True
+            switch_car_t_kills.append(kills)
         elif ctype == car_t_id and not is_dead:
             exh = cell[idx_exhaustion]
             kills = cell[idx_kills]
@@ -186,6 +195,8 @@ def summarize_snapshot(snap):
         "mean_tumor_antigen_b": statistics.mean(live_tumor_antigens_b) if live_tumor_antigens_b else float("nan"),
         "mean_tumor_pd_l1": statistics.mean(live_tumor_pdl1) if live_tumor_pdl1 else float("nan"),
         "live_car_t_count": len(car_t_exhaustions),
+        "live_switch_car_t_count": live_switch_car_t_count,
+        "switch_car_t_kills": sum(switch_car_t_kills),
         "mean_car_t_exhaustion": statistics.mean(car_t_exhaustions) if car_t_exhaustions else float("nan"),
         "total_car_t_kills": sum(car_t_kills),
         "mean_car_t_effective_attack_rate": statistics.mean(car_t_eff_attacks) if car_t_eff_attacks else float("nan"),
@@ -595,6 +606,23 @@ def main():
             omp_threads=1,
         )
 
+        # Scenario O: Sequential antigen-switch therapy (BCMA CAR-T -> GPRC5D CAR-T)
+        switch_xml = project_dir / "config" / "PhysiCell_settings_sequential_switch.xml"
+        _, _, switch_same = run_simulation(
+            physicell_root,
+            switch_xml,
+            overrides={"car_t_reinfusion_effector_name": "car_t_cell"},
+            work_dir=tmp_path / "switch_same",
+            omp_threads=1,
+        )
+        _, _, switch_alt = run_simulation(
+            physicell_root,
+            switch_xml,
+            overrides={"car_t_reinfusion_effector_name": "gprc5d_car_t"},
+            work_dir=tmp_path / "switch_alt",
+            omp_threads=1,
+        )
+
     # --- Test 1: Antigen escape ---
     antigen_drop = base_init["mean_tumor_antigen"] - base_final["mean_tumor_antigen"]
     t1_pass = (
@@ -854,6 +882,23 @@ def main():
         f"live CAR-T = {reinf_single['live_car_t_count']}\n"
         f"  + Wave 2 at t=360m (+40):     live tumor = {reinf_repeat['live_tumor_count']}, "
         f"live CAR-T = {reinf_repeat['live_car_t_count']}"
+    )
+
+    # --- Test 17: Sequential antigen-switch therapy (BCMA -> GPRC5D) ---
+    t17_pass = (
+        switch_alt["live_switch_car_t_count"] > 0
+        and switch_alt["switch_car_t_kills"] > 0
+        and switch_alt["live_tumor_count"] < switch_same["live_tumor_count"] * 0.5
+        and not switch_alt["has_invalid_values"]
+    )
+    all_passed = all_passed and t17_pass
+    print(
+        f"\n[{'PASS' if t17_pass else 'FAIL'}] Test 17 (Sequential antigen-switch therapy: BCMA -> GPRC5D):\n"
+        f"  Same-antigen Wave 2 (BCMA -> BCMA):     live tumor = {switch_same['live_tumor_count']}, "
+        f"mean antigen A = {switch_same['mean_tumor_antigen']:.4f}\n"
+        f"  Antigen-switch Wave 2 (BCMA -> GPRC5D): live tumor = {switch_alt['live_tumor_count']}, "
+        f"live GPRC5D CAR-T = {switch_alt['live_switch_car_t_count']}, "
+        f"GPRC5D kills = {int(round(switch_alt['switch_car_t_kills']))}"
     )
 
     print(f"\nOverall: {'ALL TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")

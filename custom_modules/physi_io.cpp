@@ -281,6 +281,7 @@ void sync_target_immunogenicities( PhysiCell::Cell* pCell, double antigen_a, dou
 PairConfig::PairConfig()
 	: target_cell_name( "tumor_cell" )
 	, effector_cell_name( "car_t_cell" )
+	, target_antigen_channel( "antigen_a" )
 	, tumor_antigen_mean( 0.55 )
 	, tumor_antigen_std( 0.30 )
 	, tumor_antigen_min( 0.0 )
@@ -348,6 +349,7 @@ PairConfig::PairConfig()
 	, car_t_reinfusion_count( 0 )
 	, car_t_reinfusion_inner_radius( 80.0 )
 	, car_t_reinfusion_outer_radius( 140.0 )
+	, car_t_reinfusion_effector_name( "" )
 	, car_t_base_attack_rate( 0.25 )
 	, car_t_base_damage_rate( 1.0 )
 	, tumor_damage_kill_threshold( 5.0 )
@@ -373,6 +375,7 @@ PairConfig load_config_from_parameters( void )
 		get_string_param( "car_t_cell_name", cfg.effector_cell_name ) );
 
 	// Primary antigen A
+	cfg.target_antigen_channel = get_string_param( "target_antigen_channel", cfg.target_antigen_channel );
 	cfg.tumor_antigen_mean = get_double_param( "tumor_antigen_mean", cfg.tumor_antigen_mean );
 	cfg.tumor_antigen_std = get_double_param( "tumor_antigen_std", cfg.tumor_antigen_std );
 	cfg.tumor_antigen_min = clamp_unit( get_double_param( "tumor_antigen_min", cfg.tumor_antigen_min ) );
@@ -463,6 +466,7 @@ PairConfig load_config_from_parameters( void )
 	cfg.car_t_reinfusion_count = std::max( 0, get_int_param( "car_t_reinfusion_count", cfg.car_t_reinfusion_count ) );
 	cfg.car_t_reinfusion_inner_radius = std::max( 0.0, get_double_param( "car_t_reinfusion_inner_radius", cfg.car_t_reinfusion_inner_radius ) );
 	cfg.car_t_reinfusion_outer_radius = std::max( cfg.car_t_reinfusion_inner_radius, get_double_param( "car_t_reinfusion_outer_radius", cfg.car_t_reinfusion_outer_radius ) );
+	cfg.car_t_reinfusion_effector_name = get_string_param( "car_t_reinfusion_effector_name", cfg.car_t_reinfusion_effector_name );
 
 	// CAR-T attack, exhaustion, and clonal expansion
 	cfg.car_t_base_attack_rate = std::max( 0.0, get_double_param( "car_t_base_attack_rate", cfg.car_t_base_attack_rate ) );
@@ -500,6 +504,10 @@ double compute_target_recognition( const PairConfig& cfg, double antigen_a, doub
 	double f_a = compute_hill_recognition( antigen_a, cfg.antigen_hill_half_max, cfg.antigen_hill_coefficient, cfg.use_hill_antigen_recognition );
 	if( !cfg.dual_target_enabled )
 	{
+		if( cfg.target_antigen_channel == "antigen_b" )
+		{
+			return compute_hill_recognition( antigen_b, cfg.antigen_b_hill_half_max, cfg.antigen_b_hill_coefficient, cfg.use_hill_antigen_recognition );
+		}
 		return f_a;
 	}
 	double f_b = compute_hill_recognition( antigen_b, cfg.antigen_b_hill_half_max, cfg.antigen_b_hill_coefficient, cfg.use_hill_antigen_recognition );
@@ -893,13 +901,16 @@ int step_scheduled_reinfusions( double current_time )
 				if( g_bindings[j].effector_type_id == b.effector_type_id )
 				{ g_bindings[j].reinfusion_done = true; }
 			}
+			std::string wave_effector = b.cfg.car_t_reinfusion_effector_name.empty()
+				? b.cfg.effector_cell_name
+				: b.cfg.car_t_reinfusion_effector_name;
 			int added = infuse_effector_wave(
-				b.cfg.effector_cell_name,
+				wave_effector,
 				b.cfg.car_t_reinfusion_count,
 				b.cfg.car_t_reinfusion_inner_radius,
 				b.cfg.car_t_reinfusion_outer_radius );
 			total_infused += added;
-			std::cout << "[PhysiIO] Infused " << added << " fresh " << b.cfg.effector_cell_name
+			std::cout << "[PhysiIO] Infused " << added << " fresh " << wave_effector
 				<< " cells at t = " << current_time << " min." << std::endl;
 		}
 	}

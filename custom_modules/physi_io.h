@@ -17,6 +17,7 @@ struct PairConfig
 	std::string effector_cell_name;
 
 	// Primary antigen (Antigen A) heterogeneity, escape, and recognition
+	std::string target_antigen_channel; // "antigen_a" (default) or "antigen_b" when dual_target_enabled == false
 	double tumor_antigen_mean;
 	double tumor_antigen_std;
 	double tumor_antigen_min;
@@ -93,11 +94,12 @@ struct PairConfig
 	double anti_tgf_beta_hill_coefficient;
 	double anti_tgf_beta_global_concentration;
 
-	// v0.6: Fractionated / repeat CAR-T re-infusion wave
+	// v0.6/v0.8: Fractionated / sequential antigen-switch CAR-T re-infusion wave
 	double car_t_reinfusion_time_min; // < 0 means disabled
 	int car_t_reinfusion_count;
 	double car_t_reinfusion_inner_radius;
 	double car_t_reinfusion_outer_radius;
+	std::string car_t_reinfusion_effector_name; // empty -> same effector; or another registered effector (e.g. "gprc5d_car_t")
 
 	// CAR-T attack and exhaustion kinetics
 	double car_t_base_attack_rate;

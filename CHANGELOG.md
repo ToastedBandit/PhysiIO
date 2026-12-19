@@ -2,6 +2,13 @@
 
 All notable changes to `PhysiIO` are documented in this file.
 
+## v0.8
+- Added **sequential antigen-switch therapy (`BCMA CAR-T -> GPRC5D CAR-T`)**:
+  - Added `PairConfig::target_antigen_channel` (`"antigen_a"` or `"antigen_b"`) so single-target effectors can recognize Antigen B independently of Antigen A.
+  - Added `car_t_reinfusion_effector_name` so `step_scheduled_reinfusions` can infuse a distinct registered effector cell type in Wave 2.
+  - Added Studio-compatible `config/PhysiCell_settings_sequential_switch.xml` preset and automatic `gprc5d_car_t` binding in `custom.cpp`.
+  - Added unit tests and end-to-end verification showing Wave 2 `gprc5d_car_t` eradicating BCMA-negative escape clones (`38 -> 0` tumor cells) that survive same-antigen re-infusion.
+
 ## v0.7
 - Added **parallel 2D parameter sweep & therapeutic phase-diagram CLI** (`scripts/sweep_phase_diagram.py`, stdlib-only `ProcessPoolExecutor`) supporting arbitrary `<user_parameters>` sweep axes, optional `.csv` export, and dual-heatmap rendering (`docs/assets/phase_diagram.png`).
 

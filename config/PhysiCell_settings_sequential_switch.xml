@@ -1,0 +1,746 @@
+<PhysiCell_settings version="devel-version">
+    <domain>
+        <x_min>-250</x_min>
+        <x_max>250</x_max>
+        <y_min>-250</y_min>
+        <y_max>250</y_max>
+        <z_min>-10</z_min>
+        <z_max>10</z_max>
+        <dx>20</dx>
+        <dy>20</dy>
+        <dz>20</dz>
+        <use_2D>true</use_2D>
+    </domain>
+    <overall>
+        <max_time units="min">720</max_time>
+        <time_units>min</time_units>
+        <space_units>micron</space_units>
+        <dt_diffusion units="min">0.01</dt_diffusion>
+        <dt_mechanics units="min">0.1</dt_mechanics>
+        <dt_phenotype units="min">6</dt_phenotype>
+    </overall>
+    <parallel>
+        <omp_num_threads>1</omp_num_threads>
+    </parallel>
+    <save>
+        <folder>output</folder>
+        <full_data>
+            <interval units="min">10</interval>
+            <enable>true</enable>
+        </full_data>
+        <SVG>
+            <interval units="min">10</interval>
+            <enable>false</enable>
+            <plot_substrate enabled="false" limits="true">
+                <substrate>chemokine</substrate>
+                <colormap>YlOrRd</colormap>
+                <min_conc>0</min_conc>
+                <max_conc>1</max_conc>
+            </plot_substrate>
+        </SVG>
+        <legacy_data>
+            <enable>false</enable>
+        </legacy_data>
+    </save>
+    <options>
+        <legacy_random_points_on_sphere_in_divide>false</legacy_random_points_on_sphere_in_divide>
+        <virtual_wall_at_domain_edge>true</virtual_wall_at_domain_edge>
+        <disable_automated_spring_adhesions>false</disable_automated_spring_adhesions>
+        <random_seed>42</random_seed>
+    </options>
+    <microenvironment_setup>
+        <variable name="chemokine" units="dimensionless" ID="0">
+            <physical_parameter_set>
+                <diffusion_coefficient units="micron^2/min">100000.0</diffusion_coefficient>
+                <decay_rate units="1/min">0.1</decay_rate>
+            </physical_parameter_set>
+            <initial_condition units="dimensionless">0</initial_condition>
+            <Dirichlet_boundary_condition units="dimensionless" enabled="False">0</Dirichlet_boundary_condition>
+            <Dirichlet_options>
+                <boundary_value ID="xmin" enabled="False">0</boundary_value>
+                <boundary_value ID="xmax" enabled="False">0</boundary_value>
+                <boundary_value ID="ymin" enabled="False">0</boundary_value>
+                <boundary_value ID="ymax" enabled="False">0</boundary_value>
+                <boundary_value ID="zmin" enabled="False">0</boundary_value>
+                <boundary_value ID="zmax" enabled="False">0</boundary_value>
+            </Dirichlet_options>
+        </variable>
+        <variable name="ifn_gamma" units="dimensionless" ID="1">
+            <physical_parameter_set>
+                <diffusion_coefficient units="micron^2/min">50000.0</diffusion_coefficient>
+                <decay_rate units="1/min">0.05</decay_rate>
+            </physical_parameter_set>
+            <initial_condition units="dimensionless">0</initial_condition>
+            <Dirichlet_boundary_condition units="dimensionless" enabled="False">0</Dirichlet_boundary_condition>
+            <Dirichlet_options>
+                <boundary_value ID="xmin" enabled="False">0</boundary_value>
+                <boundary_value ID="xmax" enabled="False">0</boundary_value>
+                <boundary_value ID="ymin" enabled="False">0</boundary_value>
+                <boundary_value ID="ymax" enabled="False">0</boundary_value>
+                <boundary_value ID="zmin" enabled="False">0</boundary_value>
+                <boundary_value ID="zmax" enabled="False">0</boundary_value>
+            </Dirichlet_options>
+        </variable>
+        <variable name="il2" units="dimensionless" ID="2">
+            <physical_parameter_set>
+                <diffusion_coefficient units="micron^2/min">50000.0</diffusion_coefficient>
+                <decay_rate units="1/min">0.05</decay_rate>
+            </physical_parameter_set>
+            <initial_condition units="dimensionless">0</initial_condition>
+            <Dirichlet_boundary_condition units="dimensionless" enabled="False">0</Dirichlet_boundary_condition>
+            <Dirichlet_options>
+                <boundary_value ID="xmin" enabled="False">0</boundary_value>
+                <boundary_value ID="xmax" enabled="False">0</boundary_value>
+                <boundary_value ID="ymin" enabled="False">0</boundary_value>
+                <boundary_value ID="ymax" enabled="False">0</boundary_value>
+                <boundary_value ID="zmin" enabled="False">0</boundary_value>
+                <boundary_value ID="zmax" enabled="False">0</boundary_value>
+            </Dirichlet_options>
+        </variable>
+        <variable name="anti_pd1" units="dimensionless" ID="3">
+            <physical_parameter_set>
+                <diffusion_coefficient units="micron^2/min">10000.0</diffusion_coefficient>
+                <decay_rate units="1/min">0.001</decay_rate>
+            </physical_parameter_set>
+            <initial_condition units="dimensionless">0</initial_condition>
+            <Dirichlet_boundary_condition units="dimensionless" enabled="False">0</Dirichlet_boundary_condition>
+            <Dirichlet_options>
+                <boundary_value ID="xmin" enabled="False">0</boundary_value>
+                <boundary_value ID="xmax" enabled="False">0</boundary_value>
+                <boundary_value ID="ymin" enabled="False">0</boundary_value>
+                <boundary_value ID="ymax" enabled="False">0</boundary_value>
+                <boundary_value ID="zmin" enabled="False">0</boundary_value>
+                <boundary_value ID="zmax" enabled="False">0</boundary_value>
+            </Dirichlet_options>
+        </variable>
+        <variable name="tgf_beta" units="dimensionless" ID="4">
+            <physical_parameter_set>
+                <diffusion_coefficient units="micron^2/min">25000.0</diffusion_coefficient>
+                <decay_rate units="1/min">0.05</decay_rate>
+            </physical_parameter_set>
+            <initial_condition units="dimensionless">0</initial_condition>
+            <Dirichlet_boundary_condition units="dimensionless" enabled="False">0</Dirichlet_boundary_condition>
+            <Dirichlet_options>
+                <boundary_value ID="xmin" enabled="False">0</boundary_value>
+                <boundary_value ID="xmax" enabled="False">0</boundary_value>
+                <boundary_value ID="ymin" enabled="False">0</boundary_value>
+                <boundary_value ID="ymax" enabled="False">0</boundary_value>
+                <boundary_value ID="zmin" enabled="False">0</boundary_value>
+                <boundary_value ID="zmax" enabled="False">0</boundary_value>
+            </Dirichlet_options>
+        </variable>
+        <options>
+            <calculate_gradients>true</calculate_gradients>
+            <track_internalized_substrates_in_each_agent>false</track_internalized_substrates_in_each_agent>
+            <initial_condition type="matlab" enabled="false">
+                <filename>./config/initial.mat</filename>
+            </initial_condition>
+            <dirichlet_nodes type="matlab" enabled="false">
+                <filename>./config/dirichlet.mat</filename>
+            </dirichlet_nodes>
+        </options>
+    </microenvironment_setup>
+    <cell_definitions>
+        <cell_definition name="tumor_cell" ID="0">
+            <phenotype>
+                <cycle code="5" name="live">
+                    <phase_transition_rates units="1/min">
+                        <rate start_index="0" end_index="0" fixed_duration="false">0.0012</rate>
+                    </phase_transition_rates>
+                </cycle>
+                <death>
+                    <model code="100" name="apoptosis">
+                        <death_rate units="1/min">0.0</death_rate>
+                        <phase_durations units="min">
+                            <duration index="0" fixed_duration="true">120</duration>
+                        </phase_durations>
+                        <parameters>
+                            <unlysed_fluid_change_rate units="1/min">0.05</unlysed_fluid_change_rate>
+                            <lysed_fluid_change_rate units="1/min">0</lysed_fluid_change_rate>
+                            <cytoplasmic_biomass_change_rate units="1/min">1.66667e-02</cytoplasmic_biomass_change_rate>
+                            <nuclear_biomass_change_rate units="1/min">5.83333e-03</nuclear_biomass_change_rate>
+                            <calcification_rate units="1/min">0</calcification_rate>
+                            <relative_rupture_volume units="dimensionless">2.0</relative_rupture_volume>
+                        </parameters>
+                    </model>
+                    <model code="101" name="necrosis">
+                        <death_rate units="1/min">0.0</death_rate>
+                        <phase_durations units="min">
+                            <duration index="0" fixed_duration="true">0</duration>
+                            <duration index="1" fixed_duration="true">86400</duration>
+                        </phase_durations>
+                        <parameters>
+                            <unlysed_fluid_change_rate units="1/min">1.11667e-2</unlysed_fluid_change_rate>
+                            <lysed_fluid_change_rate units="1/min">8.33333e-4</lysed_fluid_change_rate>
+                            <cytoplasmic_biomass_change_rate units="1/min">5.33333e-5</cytoplasmic_biomass_change_rate>
+                            <nuclear_biomass_change_rate units="1/min">2.16667e-3</nuclear_biomass_change_rate>
+                            <calcification_rate units="1/min">0</calcification_rate>
+                            <relative_rupture_volume units="dimensionless">2.0</relative_rupture_volume>
+                        </parameters>
+                    </model>
+                </death>
+                <volume>
+                    <total units="micron^3">2494</total>
+                    <fluid_fraction units="dimensionless">0.75</fluid_fraction>
+                    <nuclear units="micron^3">540</nuclear>
+                    <fluid_change_rate units="1/min">0.05</fluid_change_rate>
+                    <cytoplasmic_biomass_change_rate units="1/min">0.0045</cytoplasmic_biomass_change_rate>
+                    <nuclear_biomass_change_rate units="1/min">0.0055</nuclear_biomass_change_rate>
+                    <calcified_fraction units="dimensionless">0</calcified_fraction>
+                    <calcification_rate units="1/min">0</calcification_rate>
+                    <relative_rupture_volume units="dimensionless">2.0</relative_rupture_volume>
+                </volume>
+                <mechanics>
+                    <cell_cell_adhesion_strength units="micron/min">0.4</cell_cell_adhesion_strength>
+                    <cell_cell_repulsion_strength units="micron/min">10.0</cell_cell_repulsion_strength>
+                    <relative_maximum_adhesion_distance units="dimensionless">1.25</relative_maximum_adhesion_distance>
+                    <cell_adhesion_affinities>
+                        <cell_adhesion_affinity name="tumor_cell">1.0</cell_adhesion_affinity>
+                        <cell_adhesion_affinity name="car_t_cell">0.2</cell_adhesion_affinity>
+                        <cell_adhesion_affinity name="gprc5d_car_t">0.2</cell_adhesion_affinity>
+                    </cell_adhesion_affinities>
+                    <options>
+                        <set_relative_equilibrium_distance enabled="false" units="dimensionless">1.8</set_relative_equilibrium_distance>
+                        <set_absolute_equilibrium_distance enabled="false" units="micron">15.12</set_absolute_equilibrium_distance>
+                    </options>
+                    <attachment_elastic_constant units="1/min">0.01</attachment_elastic_constant>
+                    <attachment_rate units="1/min">0.0</attachment_rate>
+                    <detachment_rate units="1/min">0.0</detachment_rate>
+                    <maximum_number_of_attachments>12</maximum_number_of_attachments>
+                </mechanics>
+                <motility>
+                    <speed units="micron/min">0.0</speed>
+                    <persistence_time units="min">1</persistence_time>
+                    <migration_bias units="dimensionless">0.0</migration_bias>
+                    <options>
+                        <enabled>false</enabled>
+                        <use_2D>true</use_2D>
+                        <chemotaxis>
+                            <enabled>false</enabled>
+                            <substrate>chemokine</substrate>
+                            <direction>1</direction>
+                        </chemotaxis>
+                        <advanced_chemotaxis>
+                            <enabled>false</enabled>
+                            <normalize_each_gradient>false</normalize_each_gradient>
+                            <chemotactic_sensitivities>
+                                <chemotactic_sensitivity substrate="chemokine">0.0</chemotactic_sensitivity>
+                                <chemotactic_sensitivity substrate="ifn_gamma">0.0</chemotactic_sensitivity>
+                                <chemotactic_sensitivity substrate="il2">0.0</chemotactic_sensitivity>
+                                <chemotactic_sensitivity substrate="anti_pd1">0.0</chemotactic_sensitivity>
+                                <chemotactic_sensitivity substrate="tgf_beta">0.0</chemotactic_sensitivity>
+                            </chemotactic_sensitivities>
+                        </advanced_chemotaxis>
+                    </options>
+                </motility>
+                <secretion>
+                    <substrate name="chemokine">
+                        <secretion_rate units="1/min">10.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="ifn_gamma">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="il2">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="anti_pd1">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="tgf_beta">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                </secretion>
+                <cell_interactions>
+                    <apoptotic_phagocytosis_rate units="1/min">0</apoptotic_phagocytosis_rate>
+                    <necrotic_phagocytosis_rate units="1/min">0</necrotic_phagocytosis_rate>
+                    <other_dead_phagocytosis_rate units="1/min">0</other_dead_phagocytosis_rate>
+                    <live_phagocytosis_rates>
+                        <phagocytosis_rate name="tumor_cell" units="1/min">0</phagocytosis_rate>
+                        <phagocytosis_rate name="car_t_cell" units="1/min">0</phagocytosis_rate>
+                        <phagocytosis_rate name="gprc5d_car_t" units="1/min">0</phagocytosis_rate>
+                    </live_phagocytosis_rates>
+                    <attack_rates>
+                        <attack_rate name="tumor_cell" units="1/min">0</attack_rate>
+                        <attack_rate name="car_t_cell" units="1/min">0</attack_rate>
+                        <attack_rate name="gprc5d_car_t" units="1/min">0</attack_rate>
+                    </attack_rates>
+                    <attack_damage_rate units="1/min">0</attack_damage_rate>
+                    <attack_duration units="min">0.1</attack_duration>
+                    <fusion_rates>
+                        <fusion_rate name="tumor_cell" units="1/min">0</fusion_rate>
+                        <fusion_rate name="car_t_cell" units="1/min">0</fusion_rate>
+                        <fusion_rate name="gprc5d_car_t" units="1/min">0</fusion_rate>
+                    </fusion_rates>
+                </cell_interactions>
+                <cell_transformations>
+                    <transformation_rates>
+                        <transformation_rate name="tumor_cell" units="1/min">0</transformation_rate>
+                        <transformation_rate name="car_t_cell" units="1/min">0</transformation_rate>
+                        <transformation_rate name="gprc5d_car_t" units="1/min">0</transformation_rate>
+                    </transformation_rates>
+                </cell_transformations>
+                <cell_integrity>
+                    <damage_rate units="1/min">0.0</damage_rate>
+                    <damage_repair_rate units="1/min">0.0</damage_repair_rate>
+                </cell_integrity>
+            </phenotype>
+            <custom_data>
+                <antigen_level conserved="false" units="dimensionless" description="Primary surface antigen (Antigen A / BCMA) density in [0, 1]">0.45</antigen_level>
+                <antigen_b_level conserved="false" units="dimensionless" description="Secondary surface antigen (Antigen B / GPRC5D) density in [0, 1]">0.85</antigen_b_level>
+                <pd_l1_level conserved="false" units="dimensionless" description="Tumor PD-L1 checkpoint ligand level in [0, 1]">0.20</pd_l1_level>
+                <exhaustion conserved="false" units="dimensionless" description="CAR-T functional exhaustion in [0, 1]">0.0</exhaustion>
+                <kill_count conserved="false" units="dimensionless" description="Cumulative tumor kills by this CAR-T cell">0.0</kill_count>
+                <effective_attack_rate conserved="false" units="1/min" description="Current exhaustion-scaled attack initiation rate">0.0</effective_attack_rate>
+                <activation conserved="false" units="dimensionless" description="CAR-T antigen-engagement activation in [0, 1]">0.0</activation>
+            </custom_data>
+        </cell_definition>
+        <cell_definition name="car_t_cell" ID="1">
+            <phenotype>
+                <cycle code="5" name="live">
+                    <phase_transition_rates units="1/min">
+                        <rate start_index="0" end_index="0" fixed_duration="false">0.0001</rate>
+                    </phase_transition_rates>
+                </cycle>
+                <death>
+                    <model code="100" name="apoptosis">
+                        <death_rate units="1/min">0.0</death_rate>
+                        <phase_durations units="min">
+                            <duration index="0" fixed_duration="true">120</duration>
+                        </phase_durations>
+                        <parameters>
+                            <unlysed_fluid_change_rate units="1/min">0.05</unlysed_fluid_change_rate>
+                            <lysed_fluid_change_rate units="1/min">0</lysed_fluid_change_rate>
+                            <cytoplasmic_biomass_change_rate units="1/min">1.66667e-02</cytoplasmic_biomass_change_rate>
+                            <nuclear_biomass_change_rate units="1/min">5.83333e-03</nuclear_biomass_change_rate>
+                            <calcification_rate units="1/min">0</calcification_rate>
+                            <relative_rupture_volume units="dimensionless">2.0</relative_rupture_volume>
+                        </parameters>
+                    </model>
+                    <model code="101" name="necrosis">
+                        <death_rate units="1/min">0.0</death_rate>
+                        <phase_durations units="min">
+                            <duration index="0" fixed_duration="true">0</duration>
+                            <duration index="1" fixed_duration="true">86400</duration>
+                        </phase_durations>
+                        <parameters>
+                            <unlysed_fluid_change_rate units="1/min">1.11667e-2</unlysed_fluid_change_rate>
+                            <lysed_fluid_change_rate units="1/min">8.33333e-4</lysed_fluid_change_rate>
+                            <cytoplasmic_biomass_change_rate units="1/min">5.33333e-5</cytoplasmic_biomass_change_rate>
+                            <nuclear_biomass_change_rate units="1/min">2.16667e-3</nuclear_biomass_change_rate>
+                            <calcification_rate units="1/min">0</calcification_rate>
+                            <relative_rupture_volume units="dimensionless">2.0</relative_rupture_volume>
+                        </parameters>
+                    </model>
+                </death>
+                <volume>
+                    <total units="micron^3">1200</total>
+                    <fluid_fraction units="dimensionless">0.75</fluid_fraction>
+                    <nuclear units="micron^3">300</nuclear>
+                    <fluid_change_rate units="1/min">0.05</fluid_change_rate>
+                    <cytoplasmic_biomass_change_rate units="1/min">0.0045</cytoplasmic_biomass_change_rate>
+                    <nuclear_biomass_change_rate units="1/min">0.0055</nuclear_biomass_change_rate>
+                    <calcified_fraction units="dimensionless">0</calcified_fraction>
+                    <calcification_rate units="1/min">0</calcification_rate>
+                    <relative_rupture_volume units="dimensionless">2.0</relative_rupture_volume>
+                </volume>
+                <mechanics>
+                    <cell_cell_adhesion_strength units="micron/min">0.0</cell_cell_adhesion_strength>
+                    <cell_cell_repulsion_strength units="micron/min">10.0</cell_cell_repulsion_strength>
+                    <relative_maximum_adhesion_distance units="dimensionless">1.25</relative_maximum_adhesion_distance>
+                    <cell_adhesion_affinities>
+                        <cell_adhesion_affinity name="tumor_cell">0.2</cell_adhesion_affinity>
+                        <cell_adhesion_affinity name="car_t_cell">0.0</cell_adhesion_affinity>
+                        <cell_adhesion_affinity name="gprc5d_car_t">0.0</cell_adhesion_affinity>
+                    </cell_adhesion_affinities>
+                    <options>
+                        <set_relative_equilibrium_distance enabled="false" units="dimensionless">1.8</set_relative_equilibrium_distance>
+                        <set_absolute_equilibrium_distance enabled="false" units="micron">15.12</set_absolute_equilibrium_distance>
+                    </options>
+                    <attachment_elastic_constant units="1/min">0.05</attachment_elastic_constant>
+                    <attachment_rate units="1/min">0.0</attachment_rate>
+                    <detachment_rate units="1/min">0.0</detachment_rate>
+                    <maximum_number_of_attachments>4</maximum_number_of_attachments>
+                </mechanics>
+                <motility>
+                    <speed units="micron/min">2.0</speed>
+                    <persistence_time units="min">2.0</persistence_time>
+                    <migration_bias units="dimensionless">0.7</migration_bias>
+                    <options>
+                        <enabled>true</enabled>
+                        <use_2D>true</use_2D>
+                        <chemotaxis>
+                            <enabled>true</enabled>
+                            <substrate>chemokine</substrate>
+                            <direction>1</direction>
+                        </chemotaxis>
+                        <advanced_chemotaxis>
+                            <enabled>false</enabled>
+                            <normalize_each_gradient>false</normalize_each_gradient>
+                            <chemotactic_sensitivities>
+                                <chemotactic_sensitivity substrate="chemokine">0.0</chemotactic_sensitivity>
+                                <chemotactic_sensitivity substrate="ifn_gamma">0.0</chemotactic_sensitivity>
+                                <chemotactic_sensitivity substrate="il2">0.0</chemotactic_sensitivity>
+                                <chemotactic_sensitivity substrate="anti_pd1">0.0</chemotactic_sensitivity>
+                                <chemotactic_sensitivity substrate="tgf_beta">0.0</chemotactic_sensitivity>
+                            </chemotactic_sensitivities>
+                        </advanced_chemotaxis>
+                    </options>
+                </motility>
+                <secretion>
+                    <substrate name="chemokine">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="ifn_gamma">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="il2">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="anti_pd1">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="tgf_beta">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                </secretion>
+                <cell_interactions>
+                    <apoptotic_phagocytosis_rate units="1/min">0</apoptotic_phagocytosis_rate>
+                    <necrotic_phagocytosis_rate units="1/min">0</necrotic_phagocytosis_rate>
+                    <other_dead_phagocytosis_rate units="1/min">0</other_dead_phagocytosis_rate>
+                    <live_phagocytosis_rates>
+                        <phagocytosis_rate name="tumor_cell" units="1/min">0</phagocytosis_rate>
+                        <phagocytosis_rate name="car_t_cell" units="1/min">0</phagocytosis_rate>
+                        <phagocytosis_rate name="gprc5d_car_t" units="1/min">0</phagocytosis_rate>
+                    </live_phagocytosis_rates>
+                    <attack_rates>
+                        <attack_rate name="tumor_cell" units="1/min">0.25</attack_rate>
+                        <attack_rate name="car_t_cell" units="1/min">0</attack_rate>
+                        <attack_rate name="gprc5d_car_t" units="1/min">0</attack_rate>
+                    </attack_rates>
+                    <attack_damage_rate units="1/min">1.0</attack_damage_rate>
+                    <attack_duration units="min">15.0</attack_duration>
+                    <fusion_rates>
+                        <fusion_rate name="tumor_cell" units="1/min">0</fusion_rate>
+                        <fusion_rate name="car_t_cell" units="1/min">0</fusion_rate>
+                        <fusion_rate name="gprc5d_car_t" units="1/min">0</fusion_rate>
+                    </fusion_rates>
+                </cell_interactions>
+                <cell_transformations>
+                    <transformation_rates>
+                        <transformation_rate name="tumor_cell" units="1/min">0</transformation_rate>
+                        <transformation_rate name="car_t_cell" units="1/min">0</transformation_rate>
+                        <transformation_rate name="gprc5d_car_t" units="1/min">0</transformation_rate>
+                    </transformation_rates>
+                </cell_transformations>
+                <cell_integrity>
+                    <damage_rate units="1/min">0.0</damage_rate>
+                    <damage_repair_rate units="1/min">0.0</damage_repair_rate>
+                </cell_integrity>
+            </phenotype>
+            <custom_data>
+                <antigen_level conserved="false" units="dimensionless" description="Unused on CAR-T cells">0.0</antigen_level>
+                <antigen_b_level conserved="false" units="dimensionless" description="Unused on CAR-T cells">0.0</antigen_b_level>
+                <pd_l1_level conserved="false" units="dimensionless" description="Unused on CAR-T cells">0.0</pd_l1_level>
+                <exhaustion conserved="false" units="dimensionless" description="CAR-T functional exhaustion in [0, 1]">0.0</exhaustion>
+                <kill_count conserved="false" units="dimensionless" description="Cumulative tumor kills by this CAR-T cell">0.0</kill_count>
+                <effective_attack_rate conserved="false" units="1/min" description="Current exhaustion-scaled attack initiation rate">0.25</effective_attack_rate>
+                <activation conserved="false" units="dimensionless" description="CAR-T antigen-engagement activation in [0, 1]">0.0</activation>
+            </custom_data>
+        </cell_definition>
+        <cell_definition name="gprc5d_car_t" ID="2">
+            <phenotype>
+                <cycle code="5" name="live">
+                    <phase_transition_rates units="1/min">
+                        <rate start_index="0" end_index="0" fixed_duration="false">0.0001</rate>
+                    </phase_transition_rates>
+                </cycle>
+                <death>
+                    <model code="100" name="apoptosis">
+                        <death_rate units="1/min">0.0</death_rate>
+                        <phase_durations units="min">
+                            <duration index="0" fixed_duration="true">120</duration>
+                        </phase_durations>
+                        <parameters>
+                            <unlysed_fluid_change_rate units="1/min">0.05</unlysed_fluid_change_rate>
+                            <lysed_fluid_change_rate units="1/min">0</lysed_fluid_change_rate>
+                            <cytoplasmic_biomass_change_rate units="1/min">1.66667e-02</cytoplasmic_biomass_change_rate>
+                            <nuclear_biomass_change_rate units="1/min">5.83333e-03</nuclear_biomass_change_rate>
+                            <calcification_rate units="1/min">0</calcification_rate>
+                            <relative_rupture_volume units="dimensionless">2.0</relative_rupture_volume>
+                        </parameters>
+                    </model>
+                    <model code="101" name="necrosis">
+                        <death_rate units="1/min">0.0</death_rate>
+                        <phase_durations units="min">
+                            <duration index="0" fixed_duration="true">0</duration>
+                            <duration index="1" fixed_duration="true">86400</duration>
+                        </phase_durations>
+                        <parameters>
+                            <unlysed_fluid_change_rate units="1/min">1.11667e-2</unlysed_fluid_change_rate>
+                            <lysed_fluid_change_rate units="1/min">8.33333e-4</lysed_fluid_change_rate>
+                            <cytoplasmic_biomass_change_rate units="1/min">5.33333e-5</cytoplasmic_biomass_change_rate>
+                            <nuclear_biomass_change_rate units="1/min">2.16667e-3</nuclear_biomass_change_rate>
+                            <calcification_rate units="1/min">0</calcification_rate>
+                            <relative_rupture_volume units="dimensionless">2.0</relative_rupture_volume>
+                        </parameters>
+                    </model>
+                </death>
+                <volume>
+                    <total units="micron^3">1200</total>
+                    <fluid_fraction units="dimensionless">0.75</fluid_fraction>
+                    <nuclear units="micron^3">300</nuclear>
+                    <fluid_change_rate units="1/min">0.05</fluid_change_rate>
+                    <cytoplasmic_biomass_change_rate units="1/min">0.0045</cytoplasmic_biomass_change_rate>
+                    <nuclear_biomass_change_rate units="1/min">0.0055</nuclear_biomass_change_rate>
+                    <calcified_fraction units="dimensionless">0</calcified_fraction>
+                    <calcification_rate units="1/min">0</calcification_rate>
+                    <relative_rupture_volume units="dimensionless">2.0</relative_rupture_volume>
+                </volume>
+                <mechanics>
+                    <cell_cell_adhesion_strength units="micron/min">0.0</cell_cell_adhesion_strength>
+                    <cell_cell_repulsion_strength units="micron/min">10.0</cell_cell_repulsion_strength>
+                    <relative_maximum_adhesion_distance units="dimensionless">1.25</relative_maximum_adhesion_distance>
+                    <cell_adhesion_affinities>
+                        <cell_adhesion_affinity name="tumor_cell">0.2</cell_adhesion_affinity>
+                        <cell_adhesion_affinity name="car_t_cell">0.0</cell_adhesion_affinity>
+                        <cell_adhesion_affinity name="gprc5d_car_t">0.0</cell_adhesion_affinity>
+                    </cell_adhesion_affinities>
+                    <options>
+                        <set_relative_equilibrium_distance enabled="false" units="dimensionless">1.8</set_relative_equilibrium_distance>
+                        <set_absolute_equilibrium_distance enabled="false" units="micron">15.12</set_absolute_equilibrium_distance>
+                    </options>
+                    <attachment_elastic_constant units="1/min">0.05</attachment_elastic_constant>
+                    <attachment_rate units="1/min">0.0</attachment_rate>
+                    <detachment_rate units="1/min">0.0</detachment_rate>
+                    <maximum_number_of_attachments>4</maximum_number_of_attachments>
+                </mechanics>
+                <motility>
+                    <speed units="micron/min">2.0</speed>
+                    <persistence_time units="min">2.0</persistence_time>
+                    <migration_bias units="dimensionless">0.7</migration_bias>
+                    <options>
+                        <enabled>true</enabled>
+                        <use_2D>true</use_2D>
+                        <chemotaxis>
+                            <enabled>true</enabled>
+                            <substrate>chemokine</substrate>
+                            <direction>1</direction>
+                        </chemotaxis>
+                        <advanced_chemotaxis>
+                            <enabled>false</enabled>
+                            <normalize_each_gradient>false</normalize_each_gradient>
+                            <chemotactic_sensitivities>
+                                <chemotactic_sensitivity substrate="chemokine">0.0</chemotactic_sensitivity>
+                                <chemotactic_sensitivity substrate="ifn_gamma">0.0</chemotactic_sensitivity>
+                                <chemotactic_sensitivity substrate="il2">0.0</chemotactic_sensitivity>
+                                <chemotactic_sensitivity substrate="anti_pd1">0.0</chemotactic_sensitivity>
+                                <chemotactic_sensitivity substrate="tgf_beta">0.0</chemotactic_sensitivity>
+                            </chemotactic_sensitivities>
+                        </advanced_chemotaxis>
+                    </options>
+                </motility>
+                <secretion>
+                    <substrate name="chemokine">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="ifn_gamma">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="il2">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="anti_pd1">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                    <substrate name="tgf_beta">
+                        <secretion_rate units="1/min">0.0</secretion_rate>
+                        <secretion_target units="dimensionless">1.0</secretion_target>
+                        <uptake_rate units="1/min">0.0</uptake_rate>
+                        <net_export_rate units="total substrate/min">0.0</net_export_rate>
+                    </substrate>
+                </secretion>
+                <cell_interactions>
+                    <apoptotic_phagocytosis_rate units="1/min">0</apoptotic_phagocytosis_rate>
+                    <necrotic_phagocytosis_rate units="1/min">0</necrotic_phagocytosis_rate>
+                    <other_dead_phagocytosis_rate units="1/min">0</other_dead_phagocytosis_rate>
+                    <live_phagocytosis_rates>
+                        <phagocytosis_rate name="tumor_cell" units="1/min">0</phagocytosis_rate>
+                        <phagocytosis_rate name="car_t_cell" units="1/min">0</phagocytosis_rate>
+                        <phagocytosis_rate name="gprc5d_car_t" units="1/min">0</phagocytosis_rate>
+                    </live_phagocytosis_rates>
+                    <attack_rates>
+                        <attack_rate name="tumor_cell" units="1/min">0.25</attack_rate>
+                        <attack_rate name="car_t_cell" units="1/min">0</attack_rate>
+                        <attack_rate name="gprc5d_car_t" units="1/min">0</attack_rate>
+                    </attack_rates>
+                    <attack_damage_rate units="1/min">1.0</attack_damage_rate>
+                    <attack_duration units="min">15.0</attack_duration>
+                    <fusion_rates>
+                        <fusion_rate name="tumor_cell" units="1/min">0</fusion_rate>
+                        <fusion_rate name="car_t_cell" units="1/min">0</fusion_rate>
+                        <fusion_rate name="gprc5d_car_t" units="1/min">0</fusion_rate>
+                    </fusion_rates>
+                </cell_interactions>
+                <cell_transformations>
+                    <transformation_rates>
+                        <transformation_rate name="tumor_cell" units="1/min">0</transformation_rate>
+                        <transformation_rate name="car_t_cell" units="1/min">0</transformation_rate>
+                        <transformation_rate name="gprc5d_car_t" units="1/min">0</transformation_rate>
+                    </transformation_rates>
+                </cell_transformations>
+                <cell_integrity>
+                    <damage_rate units="1/min">0.0</damage_rate>
+                    <damage_repair_rate units="1/min">0.0</damage_repair_rate>
+                </cell_integrity>
+            </phenotype>
+            <custom_data>
+                <antigen_level conserved="false" units="dimensionless" description="Unused on CAR-T cells">0.0</antigen_level>
+                <antigen_b_level conserved="false" units="dimensionless" description="Unused on CAR-T cells">0.0</antigen_b_level>
+                <pd_l1_level conserved="false" units="dimensionless" description="Unused on CAR-T cells">0.0</pd_l1_level>
+                <exhaustion conserved="false" units="dimensionless" description="CAR-T functional exhaustion in [0, 1]">0.0</exhaustion>
+                <kill_count conserved="false" units="dimensionless" description="Cumulative tumor kills by this CAR-T cell">0.0</kill_count>
+                <effective_attack_rate conserved="false" units="1/min" description="Current exhaustion-scaled attack initiation rate">0.25</effective_attack_rate>
+                <activation conserved="false" units="dimensionless" description="CAR-T antigen-engagement activation in [0, 1]">0.0</activation>
+            </custom_data>
+        </cell_definition>
+    </cell_definitions>
+    <initial_conditions>
+        <cell_positions type="csv" enabled="false">
+            <folder>./config</folder>
+            <filename>cells.csv</filename>
+        </cell_positions>
+    </initial_conditions>
+    <cell_rules>
+        <rulesets>
+            <ruleset protocol="CBHG" version="3.0" format="csv" enabled="false">
+                <folder>./config</folder>
+                <filename>cell_rules.csv</filename>
+            </ruleset>
+        </rulesets>
+        <settings />
+    </cell_rules>
+    <user_parameters>
+        <number_of_tumor_cells type="int" units="none" description="Initial number of tumor cells">120</number_of_tumor_cells>
+        <number_of_car_t_cells type="int" units="none" description="Initial number of Wave 1 (BCMA) CAR-T cells">40</number_of_car_t_cells>
+        <tumor_radius type="double" units="micron" description="Initial tumor disk radius">100.0</tumor_radius>
+        <car_t_ring_inner_radius type="double" units="micron" description="Inner radius for initial CAR-T placement">0.0</car_t_ring_inner_radius>
+        <car_t_ring_outer_radius type="double" units="micron" description="Outer radius for initial CAR-T placement">130.0</car_t_ring_outer_radius>
+        <tumor_antigen_mean type="double" units="dimensionless" description="Mean initial tumor Antigen A (BCMA) density in [0, 1]">0.45</tumor_antigen_mean>
+        <tumor_antigen_std type="double" units="dimensionless" description="Std dev of initial tumor Antigen A (BCMA) density">0.30</tumor_antigen_std>
+        <tumor_antigen_min type="double" units="dimensionless" description="Minimum clamped initial tumor Antigen A density">0.0</tumor_antigen_min>
+        <tumor_antigen_max type="double" units="dimensionless" description="Maximum clamped initial tumor Antigen A density">1.0</tumor_antigen_max>
+        <antigen_mutation_probability type="double" units="dimensionless" description="Probability a daughter tumor cell downregulates Antigen A on division">0.25</antigen_mutation_probability>
+        <antigen_downregulation_step type="double" units="dimensionless" description="Antigen A reduction step when downregulation occurs">0.25</antigen_downregulation_step>
+        <use_hill_antigen_recognition type="bool" units="none" description="Use Hill threshold A^n / (K^n + A^n) instead of linear antigen scaling">true</use_hill_antigen_recognition>
+        <antigen_hill_half_max type="double" units="dimensionless" description="Half-maximal Antigen A density K for Hill recognition">0.35</antigen_hill_half_max>
+        <antigen_hill_coefficient type="double" units="dimensionless" description="Hill steepness coefficient n for Antigen A recognition">3.0</antigen_hill_coefficient>
+        <dual_target_enabled type="bool" units="none" description="Enable dual-target tandem CAR-T recognition (false for sequential mono-target waves)">false</dual_target_enabled>
+        <dual_target_logic type="string" units="none" description="Tandem recognition gate: or_max, or_prob, and_min, or and_prod">or_max</dual_target_logic>
+        <tumor_antigen_b_mean type="double" units="dimensionless" description="Mean initial tumor Antigen B (GPRC5D) density in [0, 1]">0.85</tumor_antigen_b_mean>
+        <tumor_antigen_b_std type="double" units="dimensionless" description="Std dev of initial tumor Antigen B (GPRC5D) density">0.10</tumor_antigen_b_std>
+        <tumor_antigen_b_min type="double" units="dimensionless" description="Minimum clamped initial tumor Antigen B density">0.0</tumor_antigen_b_min>
+        <tumor_antigen_b_max type="double" units="dimensionless" description="Maximum clamped initial tumor Antigen B density">1.0</tumor_antigen_b_max>
+        <antigen_b_mutation_probability type="double" units="dimensionless" description="Probability a daughter tumor cell downregulates Antigen B on division">0.02</antigen_b_mutation_probability>
+        <antigen_b_downregulation_step type="double" units="dimensionless" description="Antigen B reduction step when downregulation occurs">0.25</antigen_b_downregulation_step>
+        <antigen_b_hill_half_max type="double" units="dimensionless" description="Half-maximal Antigen B density K for Hill recognition">0.35</antigen_b_hill_half_max>
+        <antigen_b_hill_coefficient type="double" units="dimensionless" description="Hill steepness coefficient n for Antigen B recognition">3.0</antigen_b_hill_coefficient>
+        <checkpoint_enabled type="bool" units="none" description="Enable tumor PD-L1 exhaustion/suppression and anti-PD-1 blockade">false</checkpoint_enabled>
+        <tumor_pd_l1_mean type="double" units="dimensionless" description="Baseline mean tumor pd_l1_level in [0, 1]">0.20</tumor_pd_l1_mean>
+        <tumor_pd_l1_std type="double" units="dimensionless" description="Std dev of initial tumor pd_l1_level">0.05</tumor_pd_l1_std>
+        <tumor_pd_l1_min type="double" units="dimensionless" description="Minimum clamped initial tumor pd_l1_level">0.0</tumor_pd_l1_min>
+        <tumor_pd_l1_max type="double" units="dimensionless" description="Maximum clamped initial tumor pd_l1_level">1.0</tumor_pd_l1_max>
+        <pd_l1_exhaustion_multiplier type="double" units="dimensionless" description="Additional exhaustion multiplier when engaging PD-L1=1 target">3.0</pd_l1_exhaustion_multiplier>
+        <pd_l1_potency_suppression type="double" units="dimensionless" description="Fractional potency suppression during engagement with PD-L1=1 target">0.60</pd_l1_potency_suppression>
+        <anti_pd1_half_max type="double" units="dimensionless" description="Half-maximal anti-PD-1 concentration for Hill blockade of PD-L1">0.5</anti_pd1_half_max>
+        <anti_pd1_hill_coefficient type="double" units="dimensionless" description="Hill steepness for anti-PD-1 blockade">2.0</anti_pd1_hill_coefficient>
+        <anti_pd1_global_concentration type="double" units="dimensionless" description="Uniform anti-PD-1 concentration floor (combined with local substrate)">0.0</anti_pd1_global_concentration>
+        <cytokine_feedback_enabled type="bool" units="none" description="Enable CAR-T IFN-gamma / IL-2 secretion and feedback">false</cytokine_feedback_enabled>
+        <car_t_ifn_gamma_secretion_rate type="double" units="1/min" description="IFN-gamma secretion rate by actively attacking CAR-T cells">5.0</car_t_ifn_gamma_secretion_rate>
+        <car_t_il2_secretion_rate type="double" units="1/min" description="IL-2 secretion rate by actively attacking CAR-T cells">3.0</car_t_il2_secretion_rate>
+        <ifn_gamma_pd_l1_upregulation_rate type="double" units="1/min" description="Max rate of IFN-gamma-induced tumor PD-L1 upregulation">0.004</ifn_gamma_pd_l1_upregulation_rate>
+        <ifn_gamma_half_max type="double" units="dimensionless" description="Half-maximal IFN-gamma concentration for PD-L1 induction">0.25</ifn_gamma_half_max>
+        <pd_l1_decay_rate type="double" units="1/min" description="PD-L1 relaxation rate back toward baseline when IFN-gamma is absent">0.0005</pd_l1_decay_rate>
+        <il2_proliferation_boost type="double" units="1/min" description="Additional CAR-T proliferation rate at saturating local IL-2">0.002</il2_proliferation_boost>
+        <il2_half_max type="double" units="dimensionless" description="Half-maximal IL-2 concentration for proliferation boost">0.25</il2_half_max>
+        <bite_enabled type="bool" units="none" description="Require BiTE drug concentration to bridge effector to target">false</bite_enabled>
+        <bite_half_max type="double" units="dimensionless" description="Half-maximal BiTE concentration for Hill bridging">0.5</bite_half_max>
+        <bite_hill_coefficient type="double" units="dimensionless" description="Hill steepness for BiTE bridging">2.0</bite_hill_coefficient>
+        <bite_global_concentration type="double" units="dimensionless" description="Uniform BiTE drug concentration floor (combined with local substrate)">0.0</bite_global_concentration>
+        <car_t_base_attack_rate type="double" units="1/min" description="Baseline CAR-T attack initiation rate at saturating antigen">0.25</car_t_base_attack_rate>
+        <car_t_base_damage_rate type="double" units="1/min" description="Baseline CAR-T damage delivery rate once engaged">1.0</car_t_base_damage_rate>
+        <tumor_damage_kill_threshold type="double" units="dimensionless" description="Cumulative damage required to trigger tumor apoptosis">5.0</tumor_damage_kill_threshold>
+        <car_t_kill_rate_floor type="double" units="dimensionless" description="Minimum potency multiplier when exhaustion reaches 1.0">0.10</car_t_kill_rate_floor>
+        <car_t_exhaustion_per_kill type="double" units="dimensionless" description="Exhaustion increment per tumor cell killed">0.14</car_t_exhaustion_per_kill>
+        <car_t_exhaustion_per_attack_min type="double" units="1/min" description="Exhaustion accumulation rate per minute of active attack">0.002</car_t_exhaustion_per_attack_min>
+        <car_t_exhaustion_decay_rate type="double" units="1/min" description="Exhaustion recovery rate per minute while not attacking">0.0002</car_t_exhaustion_decay_rate>
+        <car_t_base_proliferation_rate type="double" units="1/min" description="Baseline CAR-T proliferation rate at zero activation and zero exhaustion">0.0001</car_t_base_proliferation_rate>
+        <car_t_antigen_expansion_enabled type="bool" units="none" description="Enable antigen-engagement-driven CAR-T proliferation boost">true</car_t_antigen_expansion_enabled>
+        <car_t_activation_proliferation_boost type="double" units="1/min" description="Additional CAR-T proliferation rate at full activation (scaled by 1 - exhaustion)">0.0045</car_t_activation_proliferation_boost>
+        <car_t_activation_per_kill type="double" units="dimensionless" description="Activation increment per completed tumor kill">0.45</car_t_activation_per_kill>
+        <car_t_activation_per_attack_min type="double" units="1/min" description="Activation accumulation rate per minute of active attack">0.03</car_t_activation_per_attack_min>
+        <car_t_activation_decay_rate type="double" units="1/min" description="Activation decay rate per minute while resting">0.002</car_t_activation_decay_rate>
+        <anti_pd1_dose_start_min type="double" units="min" description="Start time for global anti-PD-1 dosing window">0.0</anti_pd1_dose_start_min>
+        <anti_pd1_dose_end_min type="double" units="min" description="End time for global anti-PD-1 dosing window (&lt; 0 means continuous)">-1.0</anti_pd1_dose_end_min>
+        <bite_dose_start_min type="double" units="min" description="Start time for global BiTE dosing window">0.0</bite_dose_start_min>
+        <bite_dose_end_min type="double" units="min" description="End time for global BiTE dosing window (&lt; 0 means continuous)">-1.0</bite_dose_end_min>
+        <car_t_aicd_rate type="double" units="1/min" description="Max exhaustion-induced CAR-T apoptosis rate (AICD)">0.0</car_t_aicd_rate>
+        <car_t_aicd_half_max type="double" units="dimensionless" description="Exhaustion half-max K for CAR-T AICD">0.60</car_t_aicd_half_max>
+        <tme_suppression_enabled type="bool" units="none" description="Enable tumor TGF-beta immune exclusion (motility &amp; potency suppression)">false</tme_suppression_enabled>
+        <tumor_tgf_beta_secretion_rate type="double" units="1/min" description="Tumor TGF-beta secretion rate when TME suppression is enabled">5.0</tumor_tgf_beta_secretion_rate>
+        <tgf_beta_half_max type="double" units="dimensionless" description="Half-maximal TGF-beta concentration for TME suppression">0.20</tgf_beta_half_max>
+        <tgf_beta_hill_coefficient type="double" units="dimensionless" description="Hill steepness for TGF-beta TME suppression">2.0</tgf_beta_hill_coefficient>
+        <tgf_beta_motility_suppression type="double" units="dimensionless" description="Max fractional CAR-T migration speed suppression by TGF-beta">0.85</tgf_beta_motility_suppression>
+        <tgf_beta_potency_suppression type="double" units="dimensionless" description="Max fractional CAR-T potency &amp; proliferation suppression by TGF-beta">0.70</tgf_beta_potency_suppression>
+        <car_t_tme_speed_floor type="double" units="dimensionless" description="Minimum CAR-T migration speed multiplier under saturating TGF-beta">0.15</car_t_tme_speed_floor>
+        <anti_tgf_beta_half_max type="double" units="dimensionless" description="Half-maximal anti-TGF-beta concentration for Hill blockade">0.50</anti_tgf_beta_half_max>
+        <anti_tgf_beta_hill_coefficient type="double" units="dimensionless" description="Hill steepness for anti-TGF-beta blockade">2.0</anti_tgf_beta_hill_coefficient>
+        <anti_tgf_beta_global_concentration type="double" units="dimensionless" description="Uniform anti-TGF-beta concentration floor (combined with local substrate)">0.0</anti_tgf_beta_global_concentration>
+        <car_t_reinfusion_time_min type="double" units="min" description="Time to infuse Wave 2 CAR-T cells (&lt; 0 disables)">360.0</car_t_reinfusion_time_min>
+        <car_t_reinfusion_count type="int" units="none" description="Number of fresh Wave 2 CAR-T cells to infuse">40</car_t_reinfusion_count>
+        <car_t_reinfusion_inner_radius type="double" units="micron" description="Inner radius for Wave 2 CAR-T placement">0.0</car_t_reinfusion_inner_radius>
+        <car_t_reinfusion_outer_radius type="double" units="micron" description="Outer radius for Wave 2 CAR-T placement">110.0</car_t_reinfusion_outer_radius>
+        <car_t_reinfusion_effector_name type="string" units="none" description="Effector cell type to infuse in wave 2 (gprc5d_car_t = antigen switch)">gprc5d_car_t</car_t_reinfusion_effector_name>
+    </user_parameters>
+</PhysiCell_settings>
