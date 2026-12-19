@@ -1,8 +1,8 @@
-# PhysiIO (`v0.8`)
+# PhysiIO (`v0.9`)
 
 [![PhysiIO CI](https://github.com/ToastedBandit/PhysiIO/actions/workflows/ci.yml/badge.svg)](https://github.com/ToastedBandit/PhysiIO/actions/workflows/ci.yml)
 
-A reusable, library-first **immuno-oncology user project and template** for [PhysiCell](https://github.com/MathCancer/PhysiCell), implementing **CAR-T functional exhaustion & AICD attrition**, **fractionated CAR-T re-infusion & sequential antigen-switch therapy (`BCMA -> GPRC5D`)**, **antigen-driven clonal expansion**, **tumor antigen escape**, **dual-target (`OR` / `AND`-gate) bystander sparing**, **timed BiTE & anti-PD-1 dosing**, **PD-1/PD-L1 checkpoint blockade**, **`IFN-gamma` / `IL-2` cytokine feedback**, and **3D solid-tumor TGF-beta TME immune exclusion & blockade**.
+A reusable, library-first **immuno-oncology user project and template** for [PhysiCell](https://github.com/MathCancer/PhysiCell), implementing **CAR-T functional exhaustion & AICD attrition**, **fractionated CAR-T re-infusion & sequential antigen-switch therapy (`BCMA -> GPRC5D`)**, **bolus + exponential clearance PK dosing**, **antigen-driven clonal expansion**, **tumor antigen escape**, **dual-target (`OR` / `AND`-gate) bystander sparing**, **BiTE & anti-PD-1 checkpoint blockade**, **`IFN-gamma` / `IL-2` cytokine feedback**, **3D solid-tumor TGF-beta TME immune exclusion & blockade**, and **parallel *in silico* virtual patient cohort trials**.
 
 Built with **zero core-engine edits** (`core/`, `BioFVM/`, and the root `Makefile` remain untouched), `PhysiIO` drops cleanly into `user_projects/` via `make load PROJ=PhysiIO` and is architected around **per-pair `(target, effector)` binding** under `namespace PhysiIO` so a single simulation can register multiple distinct effector/target pairs.
 
@@ -40,7 +40,7 @@ PhysiIO::initialize_effector_cell( pCarTCell );
 
 ---
 
-## Biological Scope (`v0.8`)
+## Biological Scope (`v0.9`)
 
 All optional immuno-oncology modules are controlled by clean boolean toggles in `<user_parameters>`, so single-antigen behavior works out of the box.
 
@@ -84,7 +84,7 @@ r_{\text{prolif}} = \big(\text{base rate} + \text{activation boost} \cdot \text{
 $$
 
 - **Exhaustion-induced CAR-T attrition (`car_t_aicd_rate`):** Heavily exhausted CAR-T cells undergo activation-induced cell death (AICD) via a Hill apoptosis term $r_{\text{AICD}} = r_{\text{max}} \cdot \frac{E^2}{K_{\text{AICD}}^2 + E^2}$, producing realistic multi-day effector contraction.
-- **Timed drug dosing windows:** Optional `anti_pd1_dose_start_min` / `end_min` and `bite_dose_start_min` / `end_min` parameters allow delayed checkpoint rescue or pulsed BiTE dosing (`end_min < 0` = continuous).
+- **Bolus + exponential clearance PK dosing:** Systemic `anti_pd1`, `bite`, and `anti_tgf_beta` support both square-wave windows (`half_life_min <= 0`) and exact closed-form bolus + exponential half-life clearance with repeat dosing superposition (`*_half_life_min`, `*_dose_interval_min`, `*_dose_start_min`, `*_dose_end_min`), enabling realistic short half-life BiTE regimens vs. long half-life mAb regimens.
 - **Solid-tumor TGF-beta TME immune exclusion (`tme_suppression_enabled`):** Tumor cells secrete diffusing `tgf_beta` into BioFVM, suppressing CAR-T migration speed (`tgf_beta_motility_suppression` down to `car_t_tme_speed_floor`), cytotoxic potency, and proliferation via a Hill suppression term (blocked by optional `anti_tgf_beta` therapy).
 - **Fractionated CAR-T re-infusion & sequential antigen-switch therapy (`car_t_reinfusion_time_min`, `car_t_reinfusion_count`, `car_t_reinfusion_effector_name`):** Schedules a second wave of fresh effector cells (2D annulus or 3D spherical shell) mid-simulation via `PhysiIO::step_scheduled_reinfusions(current_time)` to rescue AICD-driven relapse or switch to a second antigen target (e.g., `BCMA -> GPRC5D` via `target_antigen_channel = "antigen_b"`) to eradicate antigen-negative escape clones.
 - **OpenMP safety:** Lethal damage attribution (`pTarget->phenotype.death.dead == false` check + `pTarget->start_death(...)`) executes atomically inside `#pragma omp critical(physi_io_kill)` so concurrent attackers on different threads never race or double-count kills.
@@ -119,6 +119,7 @@ PhysiIO/
 │   ├── plot_results.py                             # Reproduces docs/assets/summary.png
 │   ├── plot_physiological.py                       # Reproduces docs/assets/physiological.png
 │   ├── sweep_phase_diagram.py                      # Parallel 2D parameter sweep & phase-diagram heatmap CLI
+│   ├── virtual_cohort.py                           # Parallel in silico virtual patient cohort & response-rate CLI
 │   └── make_demo_gif.py                            # Reproduces docs/assets/physi_io_demo.gif
 ├── tests/
 │   ├── test_physi_io_unit.cpp                      # Standalone C++11 unit tests for kinetic functions
@@ -181,7 +182,16 @@ python3 user_projects/PhysiIO/scripts/sweep_phase_diagram.py \
 ![PhysiIO therapeutic phase diagram: final tumor count and CAR-T exhaustion across CAR-T dose and anti-PD-1 concentration](docs/assets/phase_diagram.png)
 *2D therapeutic phase diagram (30 runs in ~13 s across 6 workers) against PD-L1-high tumors with AICD enabled: anti-PD-1 shifts intermediate CAR-T doses (20 - 30 cells) across the clearance boundary while preserving effector fitness.*
 
-### 5. Clean Up Parent PhysiCell Repo (Optional)
+### 5. Run a Parallel Virtual Patient Cohort Trial (*In Silico* Clinical Trial)
+Sample $N$ virtual patients with inter-patient heterogeneity in BCMA, GPRC5D, PD-L1, and antigen escape propensity across 4 paired immunotherapy regimens, reporting Complete Response (CR), Partial Response (PR), Objective Response Rate (ORR), and per-patient tumor burden change:
+```bash
+python3 user_projects/PhysiIO/scripts/virtual_cohort.py --n-patients 16 --out-csv cohort.csv
+```
+
+![PhysiIO virtual patient cohort: objective response rates and per-patient tumor burden change across 4 paired immunotherapy regimens](docs/assets/virtual_cohort.png)
+*Paired virtual cohort (N = 16 patients x 4 regimens = 64 runs in ~22 s across 6 workers): PK anti-PD-1 lifts ORR from 56% to 94% by rescuing exhaustion, while sequential BCMA -> GPRC5D switching (94% CR) and Tandem OR-Gate + anti-PD-1 (100% CR) overcome BCMA-negative escape.*
+
+### 6. Clean Up Parent PhysiCell Repo (Optional)
 ```bash
 make reset && make data-cleanup
 ```
@@ -212,7 +222,9 @@ make reset && make data-cleanup
 | `bite_half_max` / `coeff` | `0.5` / `2.0` | `0.5` / `2.0` | BiTE Hill bridging IC50 and steepness |
 | `bite_global_concentration` | `0.0` | `0.0` | Global BiTE floor (combined with local `bite` substrate) |
 | `anti_pd1_dose_start_min` / `end_min` | `0.0` / `-1.0` | `0.0` / `-1.0` | Timed anti-PD-1 dosing window (`end < 0` = continuous) |
+| `anti_pd1_half_life_min` / `interval_min` | `-1.0` / `-1.0` | `-1.0` / `-1.0` | Anti-PD-1 PK clearance half-life & repeat bolus interval (`<= 0` = square wave / single bolus) |
 | `bite_dose_start_min` / `end_min` | `0.0` / `-1.0` | `0.0` / `-1.0` | Timed BiTE dosing window (`end < 0` = continuous) |
+| `bite_half_life_min` / `interval_min` | `-1.0` / `-1.0` | `-1.0` / `-1.0` | BiTE PK clearance half-life & repeat bolus interval (`<= 0` = square wave / single bolus) |
 | `car_t_aicd_rate` / `half_max` | `0.0` / `0.60` | `0.0004` / `0.60` | Exhaustion-induced CAR-T apoptosis (AICD) rate & half-max |
 | `tme_suppression_enabled` | `false` | `false` | Enable tumor TGF-beta motility & potency exclusion |
 | `tgf_beta_motility_suppression` / `potency` | `0.85` / `0.70` | `0.85` / `0.70` | Max fractional CAR-T speed and potency suppression |
@@ -242,7 +254,7 @@ make reset && make data-cleanup
 
 The C++11 unit tests and end-to-end simulation verification suite run automatically in GitHub Actions CI (`seed = 42`, zero third-party Python dependencies):
 
-| Test | Status | v0.8 Metrics |
+| Test | Status | v0.9 Metrics |
 | --- | --- | --- |
 | **1. Antigen escape (1 thread)** | **PASS** | Live tumor: `120 -> 15`; mean `antigen_level`: `0.5218 -> 0.0000` (`delta = -0.5218`) |
 | **2. CAR-T exhaustion & clonal expansion** | **PASS** | Kills: `112`; CAR-T count: `40 -> 92` (`2.30x` vs control `42`); exhaustion: `0.0000 -> 0.3136 (mid) -> 0.2511`; `effective_attack_rate`: `-25.1%` |
@@ -261,6 +273,7 @@ The C++11 unit tests and end-to-end simulation verification suite run automatica
 | **15. 3D TGF-beta TME exclusion & rescue** | **PASS** | Untreated: early CAR-T radius `78.3 um`, tumor `70` vs `+ anti-TGF-beta`: radius `34.0 um`, tumor `13` |
 | **16. Fractionated CAR-T re-infusion rescue** | **PASS** | Single dose (AICD): tumor `62`, CAR-T `9` vs `+ Wave 2 (+40 at 6 h)`: tumor `0`, CAR-T `28` |
 | **17. Sequential antigen-switch (`BCMA -> GPRC5D`)** | **PASS** | Same-antigen Wave 2: `38` escape tumor (`AgA = 0.0097`) vs GPRC5D switch Wave 2: `0` tumor (`32` GPRC5D kills) |
+| **18. PK bolus clearance vs repeat BiTE dosing** | **PASS** | Single bolus (`t1/2 = 30m`): `6` tumor (`116` kills) vs repeat bolus (`q60m`): `0` tumor (`120` kills) |
 
 ---
 

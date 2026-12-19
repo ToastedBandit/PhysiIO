@@ -54,6 +54,8 @@ struct PairConfig
 	double anti_pd1_global_concentration;
 	double anti_pd1_dose_start_min;
 	double anti_pd1_dose_end_min; // < 0 means continuous
+	double anti_pd1_half_life_min; // <= 0 means constant square-wave window
+	double anti_pd1_dose_interval_min; // <= 0 means single bolus when half_life > 0
 
 	// v0.2: Cytokine feedback (IFN-gamma adaptive PD-L1 + IL-2 proliferation boost)
 	bool cytokine_feedback_enabled;
@@ -75,6 +77,8 @@ struct PairConfig
 	double bite_global_concentration;
 	double bite_dose_start_min;
 	double bite_dose_end_min; // < 0 means continuous
+	double bite_half_life_min; // <= 0 means constant square-wave window
+	double bite_dose_interval_min; // <= 0 means single bolus when half_life > 0
 
 	// v0.4: Exhaustion-induced CAR-T attrition (AICD)
 	double car_t_aicd_rate;
@@ -93,6 +97,10 @@ struct PairConfig
 	double anti_tgf_beta_half_max;
 	double anti_tgf_beta_hill_coefficient;
 	double anti_tgf_beta_global_concentration;
+	double anti_tgf_beta_dose_start_min;
+	double anti_tgf_beta_dose_end_min; // < 0 means continuous
+	double anti_tgf_beta_half_life_min; // <= 0 means constant square-wave window
+	double anti_tgf_beta_dose_interval_min; // <= 0 means single bolus when half_life > 0
 
 	// v0.6/v0.8: Fractionated / sequential antigen-switch CAR-T re-infusion wave
 	double car_t_reinfusion_time_min; // < 0 means disabled
@@ -163,6 +171,8 @@ double compute_effector_potency( const PairConfig& cfg, double exhaustion );
 double compute_effective_pd_l1( const PairConfig& cfg, double pd_l1_level, double anti_pd1_conc );
 double compute_aicd_rate( const PairConfig& cfg, double exhaustion );
 bool is_in_dose_window( double current_time, double start_min, double end_min );
+double compute_pk_concentration( double current_time, double dose_conc, double start_min, double end_min,
+	double half_life_min, double interval_min );
 double compute_tme_suppression( const PairConfig& cfg, double tgf_beta_conc, double anti_tgf_beta_conc );
 
 // PhysiCell cell hooks

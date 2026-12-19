@@ -623,6 +623,31 @@ def main():
             omp_threads=1,
         )
 
+        # Scenario P: Bolus + exponential clearance PK dosing (single short-half-life BiTE bolus vs repeat dosing)
+        print("Running Scenario P (PK bolus exponential clearance vs repeat BiTE dosing)...")
+        pk_common = {
+            "bite_enabled": True,
+            "bite_global_concentration": 1.5,
+            "bite_half_life_min": 30.0,
+            "tumor_antigen_mean": 0.85,
+            "tumor_antigen_std": 0.0,
+            "antigen_mutation_probability": 0.0,
+        }
+        _, _, pk_single = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**pk_common, "bite_dose_interval_min": -1.0},
+            work_dir=tmp_path / "pk_single",
+            omp_threads=1,
+        )
+        _, _, pk_repeat = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**pk_common, "bite_dose_interval_min": 60.0},
+            work_dir=tmp_path / "pk_repeat",
+            omp_threads=1,
+        )
+
     # --- Test 1: Antigen escape ---
     antigen_drop = base_init["mean_tumor_antigen"] - base_final["mean_tumor_antigen"]
     t1_pass = (
@@ -899,6 +924,20 @@ def main():
         f"  Antigen-switch Wave 2 (BCMA -> GPRC5D): live tumor = {switch_alt['live_tumor_count']}, "
         f"live GPRC5D CAR-T = {switch_alt['live_switch_car_t_count']}, "
         f"GPRC5D kills = {int(round(switch_alt['switch_car_t_kills']))}"
+    )
+
+    # --- Test 18: Bolus + exponential clearance PK dosing ---
+    t18_pass = (
+        pk_repeat["live_tumor_count"] < pk_single["live_tumor_count"] * 0.5
+        and pk_repeat["total_car_t_kills"] > pk_single["total_car_t_kills"]
+    )
+    all_passed = all_passed and t18_pass
+    print(
+        f"\n[{'PASS' if t18_pass else 'FAIL'}] Test 18 (PK bolus exponential clearance vs repeat BiTE dosing):\n"
+        f"  Single bolus (t1/2 = 30m):         live tumor = {pk_single['live_tumor_count']}, "
+        f"kills = {int(round(pk_single['total_car_t_kills']))}\n"
+        f"  Repeat bolus (q60m, t1/2 = 30m):   live tumor = {pk_repeat['live_tumor_count']}, "
+        f"kills = {int(round(pk_repeat['total_car_t_kills']))}"
     )
 
     print(f"\nOverall: {'ALL TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")

@@ -266,8 +266,9 @@ void sync_target_immunogenicities( PhysiCell::Cell* pCell, double antigen_a, dou
 			if( b.cfg.bite_enabled )
 			{
 				double local_bite = sample_local_density( pCell, b.idx_bite );
-				double global_bite = is_in_dose_window( PhysiCell::PhysiCell_globals.current_time,
-					b.cfg.bite_dose_start_min, b.cfg.bite_dose_end_min ) ? b.cfg.bite_global_concentration : 0.0;
+				double global_bite = compute_pk_concentration( PhysiCell::PhysiCell_globals.current_time,
+					b.cfg.bite_global_concentration, b.cfg.bite_dose_start_min, b.cfg.bite_dose_end_min,
+					b.cfg.bite_half_life_min, b.cfg.bite_dose_interval_min );
 				double bite_conc = std::max( local_bite, global_bite );
 				recog *= compute_bite_bridging( b.cfg, bite_conc );
 			}
@@ -314,6 +315,8 @@ PairConfig::PairConfig()
 	, anti_pd1_global_concentration( 0.0 )
 	, anti_pd1_dose_start_min( 0.0 )
 	, anti_pd1_dose_end_min( -1.0 )
+	, anti_pd1_half_life_min( -1.0 )
+	, anti_pd1_dose_interval_min( -1.0 )
 	, cytokine_feedback_enabled( false )
 	, ifn_gamma_substrate_name( "ifn_gamma" )
 	, il2_substrate_name( "il2" )
@@ -331,6 +334,8 @@ PairConfig::PairConfig()
 	, bite_global_concentration( 0.0 )
 	, bite_dose_start_min( 0.0 )
 	, bite_dose_end_min( -1.0 )
+	, bite_half_life_min( -1.0 )
+	, bite_dose_interval_min( -1.0 )
 	, car_t_aicd_rate( 0.0 )
 	, car_t_aicd_half_max( 0.60 )
 	, tme_suppression_enabled( false )
@@ -345,6 +350,10 @@ PairConfig::PairConfig()
 	, anti_tgf_beta_half_max( 0.50 )
 	, anti_tgf_beta_hill_coefficient( 2.0 )
 	, anti_tgf_beta_global_concentration( 0.0 )
+	, anti_tgf_beta_dose_start_min( 0.0 )
+	, anti_tgf_beta_dose_end_min( -1.0 )
+	, anti_tgf_beta_half_life_min( -1.0 )
+	, anti_tgf_beta_dose_interval_min( -1.0 )
 	, car_t_reinfusion_time_min( -1.0 )
 	, car_t_reinfusion_count( 0 )
 	, car_t_reinfusion_inner_radius( 80.0 )
@@ -421,6 +430,8 @@ PairConfig load_config_from_parameters( void )
 	cfg.anti_pd1_global_concentration = std::max( 0.0, get_double_param( "anti_pd1_global_concentration", cfg.anti_pd1_global_concentration ) );
 	cfg.anti_pd1_dose_start_min = get_double_param( "anti_pd1_dose_start_min", cfg.anti_pd1_dose_start_min );
 	cfg.anti_pd1_dose_end_min = get_double_param( "anti_pd1_dose_end_min", cfg.anti_pd1_dose_end_min );
+	cfg.anti_pd1_half_life_min = get_double_param( "anti_pd1_half_life_min", cfg.anti_pd1_half_life_min );
+	cfg.anti_pd1_dose_interval_min = get_double_param( "anti_pd1_dose_interval_min", cfg.anti_pd1_dose_interval_min );
 
 	// Cytokine feedback (IFN-gamma / IL-2)
 	cfg.cytokine_feedback_enabled = get_bool_param( "cytokine_feedback_enabled", cfg.cytokine_feedback_enabled );
@@ -442,6 +453,8 @@ PairConfig load_config_from_parameters( void )
 	cfg.bite_global_concentration = std::max( 0.0, get_double_param( "bite_global_concentration", cfg.bite_global_concentration ) );
 	cfg.bite_dose_start_min = get_double_param( "bite_dose_start_min", cfg.bite_dose_start_min );
 	cfg.bite_dose_end_min = get_double_param( "bite_dose_end_min", cfg.bite_dose_end_min );
+	cfg.bite_half_life_min = get_double_param( "bite_half_life_min", cfg.bite_half_life_min );
+	cfg.bite_dose_interval_min = get_double_param( "bite_dose_interval_min", cfg.bite_dose_interval_min );
 
 	// v0.4: Exhaustion-induced CAR-T attrition (AICD)
 	cfg.car_t_aicd_rate = std::max( 0.0, get_double_param( "car_t_aicd_rate", cfg.car_t_aicd_rate ) );
@@ -460,6 +473,10 @@ PairConfig load_config_from_parameters( void )
 	cfg.anti_tgf_beta_half_max = std::max( 1e-6, get_double_param( "anti_tgf_beta_half_max", cfg.anti_tgf_beta_half_max ) );
 	cfg.anti_tgf_beta_hill_coefficient = std::max( 1e-3, get_double_param( "anti_tgf_beta_hill_coefficient", cfg.anti_tgf_beta_hill_coefficient ) );
 	cfg.anti_tgf_beta_global_concentration = std::max( 0.0, get_double_param( "anti_tgf_beta_global_concentration", cfg.anti_tgf_beta_global_concentration ) );
+	cfg.anti_tgf_beta_dose_start_min = get_double_param( "anti_tgf_beta_dose_start_min", cfg.anti_tgf_beta_dose_start_min );
+	cfg.anti_tgf_beta_dose_end_min = get_double_param( "anti_tgf_beta_dose_end_min", cfg.anti_tgf_beta_dose_end_min );
+	cfg.anti_tgf_beta_half_life_min = get_double_param( "anti_tgf_beta_half_life_min", cfg.anti_tgf_beta_half_life_min );
+	cfg.anti_tgf_beta_dose_interval_min = get_double_param( "anti_tgf_beta_dose_interval_min", cfg.anti_tgf_beta_dose_interval_min );
 
 	// v0.6: Fractionated / repeat CAR-T re-infusion wave
 	cfg.car_t_reinfusion_time_min = get_double_param( "car_t_reinfusion_time_min", cfg.car_t_reinfusion_time_min );
@@ -579,6 +596,35 @@ bool is_in_dose_window( double current_time, double start_min, double end_min )
 	if( end_min >= 0.0 && current_time > end_min )
 	{ return false; }
 	return true;
+}
+
+double compute_pk_concentration( double current_time, double dose_conc, double start_min, double end_min,
+	double half_life_min, double interval_min )
+{
+	if( dose_conc <= 0.0 || current_time < start_min )
+	{ return 0.0; }
+	if( half_life_min <= 0.0 )
+	{
+		return is_in_dose_window( current_time, start_min, end_min ) ? dose_conc : 0.0;
+	}
+
+	const double ke = std::log( 2.0 ) / half_life_min;
+	if( interval_min <= 0.0 )
+	{
+		// Single bolus at start_min with exponential clearance
+		return dose_conc * std::exp( -ke * ( current_time - start_min ) );
+	}
+
+	// Closed-form superposition of repeated boluses every interval_min up to min(current_time, end_min)
+	double last_allowed = ( end_min >= 0.0 ) ? std::min( current_time, end_min ) : current_time;
+	if( last_allowed < start_min )
+	{ return 0.0; }
+
+	double n_doses = std::floor( ( last_allowed - start_min ) / interval_min ) + 1.0;
+	double t_last = start_min + ( n_doses - 1.0 ) * interval_min;
+	double r = std::exp( -ke * interval_min );
+	double geom = ( 1.0 - r > 1e-12 ) ? ( ( 1.0 - std::pow( r, n_doses ) ) / ( 1.0 - r ) ) : n_doses;
+	return dose_conc * std::exp( -ke * ( current_time - t_last ) ) * geom;
 }
 
 double compute_tme_suppression( const PairConfig& cfg, double tgf_beta_conc, double anti_tgf_beta_conc )
@@ -1038,7 +1084,11 @@ void effector_custom_rule( PhysiCell::Cell* pCell, PhysiCell::Phenotype& phenoty
 	{
 		double local_tgfb = sample_local_density( pCell, pDefaultB->idx_tgf_beta );
 		double local_anti_tgfb = sample_local_density( pCell, pDefaultB->idx_anti_tgf_beta );
-		double anti_tgfb_conc = std::max( local_anti_tgfb, pDefaultB->cfg.anti_tgf_beta_global_concentration );
+		double global_anti_tgfb = compute_pk_concentration( PhysiCell::PhysiCell_globals.current_time,
+			pDefaultB->cfg.anti_tgf_beta_global_concentration, pDefaultB->cfg.anti_tgf_beta_dose_start_min,
+			pDefaultB->cfg.anti_tgf_beta_dose_end_min, pDefaultB->cfg.anti_tgf_beta_half_life_min,
+			pDefaultB->cfg.anti_tgf_beta_dose_interval_min );
+		double anti_tgfb_conc = std::max( local_anti_tgfb, global_anti_tgfb );
 		tme_supp = compute_tme_suppression( pDefaultB->cfg, local_tgfb, anti_tgfb_conc );
 
 		PhysiCell::Cell_Definition* pEffCD = PhysiCell::cell_definitions_by_index[pDefaultB->effector_def_index];
@@ -1064,21 +1114,23 @@ void effector_custom_rule( PhysiCell::Cell* pCell, PhysiCell::Phenotype& phenoty
 		if( cfg.bite_enabled )
 		{
 			double local_bite = sample_local_density( pTarget, pB->idx_bite );
-			double global_bite = is_in_dose_window( PhysiCell::PhysiCell_globals.current_time,
-				cfg.bite_dose_start_min, cfg.bite_dose_end_min ) ? cfg.bite_global_concentration : 0.0;
+			double global_bite = compute_pk_concentration( PhysiCell::PhysiCell_globals.current_time,
+				cfg.bite_global_concentration, cfg.bite_dose_start_min, cfg.bite_dose_end_min,
+				cfg.bite_half_life_min, cfg.bite_dose_interval_min );
 			double bite_conc = std::max( local_bite, global_bite );
 			target_recognition *= compute_bite_bridging( cfg, bite_conc );
 		}
 
-		// v0.2/v0.4: Checkpoint blockade (PD-1 / PD-L1 + timed anti-PD-1 Hill inhibition)
+		// v0.2/v0.4/v0.9: Checkpoint blockade (PD-1 / PD-L1 + PK anti-PD-1 Hill inhibition)
 		double eff_pd_l1 = 0.0;
 		if( cfg.checkpoint_enabled )
 		{
 			int idx_pdl1 = pTarget->custom_data.find_variable_index( "pd_l1_level" );
 			double target_pdl1 = (idx_pdl1 != -1) ? clamp_unit( pTarget->custom_data[idx_pdl1] ) : 0.0;
 			double local_anti_pd1 = sample_local_density( pCell, pB->idx_anti_pd1 );
-			double global_anti_pd1 = is_in_dose_window( PhysiCell::PhysiCell_globals.current_time,
-				cfg.anti_pd1_dose_start_min, cfg.anti_pd1_dose_end_min ) ? cfg.anti_pd1_global_concentration : 0.0;
+			double global_anti_pd1 = compute_pk_concentration( PhysiCell::PhysiCell_globals.current_time,
+				cfg.anti_pd1_global_concentration, cfg.anti_pd1_dose_start_min, cfg.anti_pd1_dose_end_min,
+				cfg.anti_pd1_half_life_min, cfg.anti_pd1_dose_interval_min );
 			double anti_pd1_conc = std::max( local_anti_pd1, global_anti_pd1 );
 			eff_pd_l1 = compute_effective_pd_l1( cfg, target_pdl1, anti_pd1_conc );
 		}
@@ -1205,7 +1257,11 @@ void effector_phenotype_function( PhysiCell::Cell* pCell, PhysiCell::Phenotype& 
 	{
 		double local_tgfb = sample_local_density( pCell, pB->idx_tgf_beta );
 		double local_anti_tgfb = sample_local_density( pCell, pB->idx_anti_tgf_beta );
-		double anti_tgfb_conc = std::max( local_anti_tgfb, cfg.anti_tgf_beta_global_concentration );
+		double global_anti_tgfb = compute_pk_concentration( PhysiCell::PhysiCell_globals.current_time,
+			cfg.anti_tgf_beta_global_concentration, cfg.anti_tgf_beta_dose_start_min,
+			cfg.anti_tgf_beta_dose_end_min, cfg.anti_tgf_beta_half_life_min,
+			cfg.anti_tgf_beta_dose_interval_min );
+		double anti_tgfb_conc = std::max( local_anti_tgfb, global_anti_tgfb );
 		double tme_supp = compute_tme_suppression( cfg, local_tgfb, anti_tgfb_conc );
 		prolif_scale *= std::max( 0.0, 1.0 - cfg.tgf_beta_potency_suppression * tme_supp );
 	}

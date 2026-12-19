@@ -182,6 +182,20 @@ int main()
 	check( PhysiIO::compute_target_recognition( switch_cfg, 0.0, 0.85 ) > 0.9,
 	       "antigen_b channel strongly recognizes Antigen-A-negative, Antigen-B-high escape clone" );
 
+	// 12. Bolus + exponential clearance PK dosing (single bolus, repeat superposition, washout)
+	check( near( PhysiIO::compute_pk_concentration( 100.0, 2.0, 0.0, -1.0, -1.0, -1.0 ), 2.0 ),
+	       "PK with half_life <= 0 preserves square-wave window" );
+	check( near( PhysiIO::compute_pk_concentration( 50.0, 2.0, 100.0, -1.0, 60.0, -1.0 ), 0.0 ),
+	       "PK is 0.0 before start_min" );
+	check( near( PhysiIO::compute_pk_concentration( 60.0, 2.0, 0.0, -1.0, 60.0, -1.0 ), 1.0 ),
+	       "Single bolus halves after exactly 1 half-life" );
+	check( near( PhysiIO::compute_pk_concentration( 120.0, 2.0, 0.0, -1.0, 60.0, -1.0 ), 0.5 ),
+	       "Single bolus quarters after 2 half-lives" );
+	check( near( PhysiIO::compute_pk_concentration( 60.0, 2.0, 0.0, -1.0, 60.0, 60.0 ), 3.0 ),
+	       "Repeat bolus at t = interval superposes residual (1.0) + fresh bolus (2.0) = 3.0" );
+	check( near( PhysiIO::compute_pk_concentration( 180.0, 2.0, 0.0, 60.0, 60.0, 60.0 ), 0.75 ),
+	       "Repeat bolus after end_min washes out cleanly (3.0 * 0.25 = 0.75 after 2 half-lives)" );
+
 	if( g_failures == 0 )
 	{
 		std::cout << "\nALL C++ UNIT TESTS PASSED" << std::endl;

@@ -1,4 +1,4 @@
-# PhysiIO Architecture & Integration Guide (`v0.8`)
+# PhysiIO Architecture & Integration Guide (`v0.9`)
 
 This document describes how `PhysiIO` integrates with PhysiCell's update loop as a reusable user project and template, how per-pair `(target, effector)` binding works, and how OpenMP thread safety and MultiCellDS alignment are enforced.
 
@@ -25,7 +25,7 @@ This document describes how `PhysiIO` integrates with PhysiCell's update loop as
    - Serial cell division: `target_division_function` applies independent heritable downregulation to Antigen A and Antigen B; `effector_division_function` resets daughter `kill_count = 0` while preserving `exhaustion` and `activation`.
 3. **Mechanics (`dt_mechanics = 0.1 min`):**
    - `effector_custom_rule` runs before `standard_cell_cell_interactions`:
-     - Computes effective PD-L1 (`pd_l1 / (1 + (anti_pd1 / IC50)^n)`, combining local BioFVM `anti_pd1` with the timed `anti_pd1_global_concentration` window).
+     - Computes effective PD-L1 (`pd_l1 / (1 + (anti_pd1 / IC50)^n)`), combining local BioFVM `anti_pd1` with `compute_pk_concentration(...)` (supporting both square-wave windows and closed-form bolus + exponential clearance repeat-dosing PK across `anti_pd1`, `bite`, and `anti_tgf_beta`).
      - Samples local `tgf_beta` (and optional `anti_tgf_beta`) via `compute_tme_suppression`, scaling `phenotype.motility.migration_speed` down toward `car_t_tme_speed_floor` and suppressing cytotoxic potency/proliferation.
      - Scales `attack_damage_rate` by effector potency, PD-L1 suppression, and TME suppression (no second antigen multiplication), updates sustained-attack exhaustion/activation, toggles `ifn_gamma` / `il2` secretion, and credits lethal kills atomically inside `#pragma omp critical(physi_io_kill)`.
    - `standard_cell_cell_interactions` runs next, evaluating attack initiation (`attack_rate * immunogenicity * dt`), delivering damage via `Cell::attack_cell`, and calling `end_attack` when a target dies.
