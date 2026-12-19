@@ -91,7 +91,7 @@ def render_physiological_svg(days, series, out_png: Path):
     svg_parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="DejaVu Sans, Arial, sans-serif">',
         f'<rect width="{W}" height="{H}" fill="white"/>',
-        f'<text x="{W/2:.0f}" y="27" text-anchor="middle" font-size="16" font-weight="bold" fill="#111827">PhysiIO (v0.4) - 5-Day Physiological Myeloma / CAR-T Preset (checkpoint + cytokines + AICD)</text>',
+        f'<text x="{W/2:.0f}" y="27" text-anchor="middle" font-size="16" font-weight="bold" fill="#111827">PhysiIO - 5-Day Physiological Myeloma / CAR-T Preset (checkpoint + cytokines + AICD)</text>',
         panel_axes(
             ax0, ax1, ay0, ay1,
             "A. Tumor Burden, Antigen &amp; Adaptive PD-L1", "Time (days)",

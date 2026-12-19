@@ -126,7 +126,7 @@ def render_phase_diagram_svg(x_label, y_label, x_vals, y_vals, tumor_grid, exh_g
     svg_parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="DejaVu Sans, Arial, sans-serif">',
         f'<rect width="{W}" height="{H}" fill="white"/>',
-        f'<text x="{W/2:.0f}" y="28" text-anchor="middle" font-size="16.5" font-weight="bold" fill="#111827">PhysiIO (v0.7) - Therapeutic Phase Diagram (PD-L1-High Tumor + AICD, seed = 42)</text>',
+        f'<text x="{W/2:.0f}" y="28" text-anchor="middle" font-size="16.5" font-weight="bold" fill="#111827">PhysiIO - Therapeutic Phase Diagram (PD-L1-High Tumor + AICD, seed = 42)</text>',
         draw_heatmap(
             95, 78, 470, 355,
             "A. Final Live Tumor Count (12 h)",

@@ -91,7 +91,7 @@ def render_with_svg(times_h, data, out_png: Path):
     svg_parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="DejaVu Sans, Arial, sans-serif">',
         f'<rect width="{W}" height="{H}" fill="white"/>',
-        f'<text x="{W/2:.0f}" y="30" text-anchor="middle" font-size="17" font-weight="bold" fill="#111827">PhysiIO (v0.4) - Emergent Immuno-Oncology Dynamics (seed = 42)</text>',
+        f'<text x="{W/2:.0f}" y="30" text-anchor="middle" font-size="17" font-weight="bold" fill="#111827">PhysiIO - Emergent Immuno-Oncology Dynamics (seed = 42)</text>',
         # Panel A
         panel_axes(
             ax0, ax1, ay0, ay1,
