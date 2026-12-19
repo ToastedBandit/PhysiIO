@@ -67,7 +67,7 @@
         </variable>
         <variable name="ifn_gamma" units="dimensionless" ID="1">
             <physical_parameter_set>
-                <diffusion_coefficient units="micron^2/min">50000.0</diffusion_coefficient>
+                <diffusion_coefficient units="micron^2/min">4500.0</diffusion_coefficient>
                 <decay_rate units="1/min">0.05</decay_rate>
             </physical_parameter_set>
             <initial_condition units="dimensionless">0</initial_condition>
@@ -83,7 +83,7 @@
         </variable>
         <variable name="il2" units="dimensionless" ID="2">
             <physical_parameter_set>
-                <diffusion_coefficient units="micron^2/min">50000.0</diffusion_coefficient>
+                <diffusion_coefficient units="micron^2/min">5000.0</diffusion_coefficient>
                 <decay_rate units="1/min">0.05</decay_rate>
             </physical_parameter_set>
             <initial_condition units="dimensionless">0</initial_condition>
@@ -99,7 +99,7 @@
         </variable>
         <variable name="anti_pd1" units="dimensionless" ID="3">
             <physical_parameter_set>
-                <diffusion_coefficient units="micron^2/min">10000.0</diffusion_coefficient>
+                <diffusion_coefficient units="micron^2/min">1500.0</diffusion_coefficient>
                 <decay_rate units="1/min">0.0005</decay_rate>
             </physical_parameter_set>
             <initial_condition units="dimensionless">0</initial_condition>
@@ -115,7 +115,7 @@
         </variable>
         <variable name="tgf_beta" units="dimensionless" ID="4">
             <physical_parameter_set>
-                <diffusion_coefficient units="micron^2/min">25000.0</diffusion_coefficient>
+                <diffusion_coefficient units="micron^2/min">3500.0</diffusion_coefficient>
                 <decay_rate units="1/min">0.05</decay_rate>
             </physical_parameter_set>
             <initial_condition units="dimensionless">0</initial_condition>

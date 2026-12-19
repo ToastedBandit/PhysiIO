@@ -98,6 +98,7 @@ PhysiIO/
 ├── README.md                                       # Overview, equations, parameters, and quickstart
 ├── docs/
 │   ├── ARCHITECTURE.md                             # Per-pair registry, OpenMP safety, MultiCellDS alignment
+│   ├── PARAMETERS.md                               # Literature provenance & assay calibration guide
 │   └── assets/
 │       ├── summary.png                             # 4-panel summary figure
 │       ├── physiological.png                       # 5-day physiological debulking, AICD & relapse figure
@@ -174,9 +175,11 @@ make reset && make data-cleanup
 > [!NOTE]
 > **Built-in Presets (all PhysiCell Studio compatible):**
 > - [PhysiCell_settings.xml](config/PhysiCell_settings.xml) - **Accelerated 12-Hour Verification Regime** (rapid division rate `0.0012 1/min`, `antigen_mutation_probability = 0.20`, `10 min` saves) tuned for fast testing (~2 s/run).
-> - [PhysiCell_settings_physiological.xml](config/PhysiCell_settings_physiological.xml) - **5-Day Physiological Myeloma / CAR-T Regime** (~41 h tumor doubling time, `antigen_mutation_probability = 0.02`, 40-minute cytotoxic synapse, `checkpoint_enabled = true`, `cytokine_feedback_enabled = true`, `car_t_aicd_rate = 0.0004`, `60 min` saves).
+> - [PhysiCell_settings_physiological.xml](config/PhysiCell_settings_physiological.xml) - **5-Day In Vitro / Aggressive Myeloma Cell-Line Regime** (~41 h *in vitro* myeloma line doubling time, `antigen_mutation_probability = 0.02`, 40-minute cytotoxic synapse, realistic protein/mAb tissue diffusion `1500 - 5000 um^2/min`, `checkpoint_enabled = true`, `cytokine_feedback_enabled = true`, `car_t_aicd_rate = 0.0004`, `60 min` saves).
 > - [PhysiCell_settings_3D_spheroid.xml](config/PhysiCell_settings_3D_spheroid.xml) - **3D Tumor-Spheroid Infiltration Benchmark** (outer CAR-T shell infiltrating a 3D tumor sphere).
 > - [PhysiCell_settings_bystander.xml](config/PhysiCell_settings_bystander.xml) - **3-Cell-Type Multi-Pair Bystander Sparing Showcase** (`tumor_cell` [A+, B+] + `healthy_bystander` [A+, B-] + `car_t_cell`).
+>
+> See [docs/PARAMETERS.md](docs/PARAMETERS.md) for literature citations, biophysical ranges, and which dimensionless parameters are phenomenological calibration targets.
 
 | Parameter | Verification Default | Physiological Preset | Description |
 | --- | --- | --- | --- |
