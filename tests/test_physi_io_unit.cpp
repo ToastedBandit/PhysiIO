@@ -159,6 +159,13 @@ int main()
 	check( PhysiIO::compute_tme_suppression( cfg, 0.8, 3.0 ) < 0.05,
 	       "Anti-TGF-beta strongly blocks TME suppression (< 0.05)" );
 
+	// 10. Scheduled re-infusion defaults
+	PhysiIO::PairConfig default_cfg;
+	check( default_cfg.car_t_reinfusion_time_min < 0.0 && default_cfg.car_t_reinfusion_count == 0,
+	       "Re-infusion is disabled by default" );
+	check( PhysiIO::step_scheduled_reinfusions( 1000.0 ) == 0,
+	       "step_scheduled_reinfusions returns 0 when no pairs are registered" );
+
 	if( g_failures == 0 )
 	{
 		std::cout << "\nALL C++ UNIT TESTS PASSED" << std::endl;

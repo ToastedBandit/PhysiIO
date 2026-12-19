@@ -93,6 +93,12 @@ struct PairConfig
 	double anti_tgf_beta_hill_coefficient;
 	double anti_tgf_beta_global_concentration;
 
+	// v0.6: Fractionated / repeat CAR-T re-infusion wave
+	double car_t_reinfusion_time_min; // < 0 means disabled
+	int car_t_reinfusion_count;
+	double car_t_reinfusion_inner_radius;
+	double car_t_reinfusion_outer_radius;
+
 	// CAR-T attack and exhaustion kinetics
 	double car_t_base_attack_rate;
 	double car_t_base_damage_rate;
@@ -142,6 +148,10 @@ void initialize_effector_cell( PhysiCell::Cell* pCell );
 // Backwards-compatible aliases
 void initialize_tumor_cell( PhysiCell::Cell* pCell );
 void initialize_car_t_cell( PhysiCell::Cell* pCell );
+
+// v0.6: Fractionated / repeat effector wave infusion (2D annulus or 3D spherical shell)
+int infuse_effector_wave( const std::string& effector_name, int count, double inner_radius, double outer_radius );
+int step_scheduled_reinfusions( double current_time );
 
 // Pure kinetic helpers
 double compute_hill_recognition( double antigen_level, double half_max, double hill_n, bool use_hill );

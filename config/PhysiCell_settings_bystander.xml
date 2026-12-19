@@ -742,5 +742,9 @@
         <anti_tgf_beta_half_max type="double" units="dimensionless" description="Half-maximal anti-TGF-beta concentration for Hill blockade">0.50</anti_tgf_beta_half_max>
         <anti_tgf_beta_hill_coefficient type="double" units="dimensionless" description="Hill steepness for anti-TGF-beta blockade">2.0</anti_tgf_beta_hill_coefficient>
         <anti_tgf_beta_global_concentration type="double" units="dimensionless" description="Uniform anti-TGF-beta concentration floor (combined with local substrate)">0.0</anti_tgf_beta_global_concentration>
+        <car_t_reinfusion_time_min type="double" units="min" description="Time to infuse a second fresh CAR-T wave (&lt; 0 disables)">-1.0</car_t_reinfusion_time_min>
+        <car_t_reinfusion_count type="int" units="none" description="Number of fresh CAR-T cells to infuse in the second wave">0</car_t_reinfusion_count>
+        <car_t_reinfusion_inner_radius type="double" units="micron" description="Inner radius for re-infused CAR-T placement">60.0</car_t_reinfusion_inner_radius>
+        <car_t_reinfusion_outer_radius type="double" units="micron" description="Outer radius for re-infused CAR-T placement">130.0</car_t_reinfusion_outer_radius>
     </user_parameters>
 </PhysiCell_settings>

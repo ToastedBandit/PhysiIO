@@ -1,4 +1,4 @@
-# PhysiIO Architecture & Integration Guide (`v0.5`)
+# PhysiIO Architecture & Integration Guide (`v0.6`)
 
 This document describes how `PhysiIO` integrates with PhysiCell's update loop as a reusable user project and template, how per-pair `(target, effector)` binding works, and how OpenMP thread safety and MultiCellDS alignment are enforced.
 
@@ -29,6 +29,8 @@ This document describes how `PhysiIO` integrates with PhysiCell's update loop as
      - Samples local `tgf_beta` (and optional `anti_tgf_beta`) via `compute_tme_suppression`, scaling `phenotype.motility.migration_speed` down toward `car_t_tme_speed_floor` and suppressing cytotoxic potency/proliferation.
      - Scales `attack_damage_rate` by effector potency, PD-L1 suppression, and TME suppression (no second antigen multiplication), updates sustained-attack exhaustion/activation, toggles `ifn_gamma` / `il2` secretion, and credits lethal kills atomically inside `#pragma omp critical(physi_io_kill)`.
    - `standard_cell_cell_interactions` runs next, evaluating attack initiation (`attack_rate * immunogenicity * dt`), delivering damage via `Cell::attack_cell`, and calling `end_attack` when a target dies.
+4. **Scheduled Re-Infusions (main thread, after `update_all_cells`):**
+   - `main.cpp` calls `PhysiIO::step_scheduled_reinfusions(PhysiCell_globals.current_time)` serially so `infuse_effector_wave(...)` spawns fresh effector cells safely with zero OpenMP contention and deduplicates across multi-pair bindings sharing the same effector type.
 
 ---
 

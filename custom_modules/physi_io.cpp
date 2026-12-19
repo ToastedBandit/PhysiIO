@@ -23,6 +23,7 @@ struct PairBinding
 	int idx_bite;
 	int idx_tgf_beta;
 	int idx_anti_tgf_beta;
+	bool reinfusion_done;
 
 	PairBinding()
 		: target_def_index( -1 )
@@ -35,6 +36,7 @@ struct PairBinding
 		, idx_bite( -1 )
 		, idx_tgf_beta( -1 )
 		, idx_anti_tgf_beta( -1 )
+		, reinfusion_done( false )
 	{
 	}
 };
@@ -62,6 +64,16 @@ bool get_bool_param( const std::string& name, bool fallback )
 	if( idx != -1 )
 	{
 		return PhysiCell::parameters.bools( idx );
+	}
+	return fallback;
+}
+
+int get_int_param( const std::string& name, int fallback )
+{
+	int idx = PhysiCell::parameters.ints.find_index( name );
+	if( idx != -1 )
+	{
+		return PhysiCell::parameters.ints( idx );
 	}
 	return fallback;
 }
@@ -332,6 +344,10 @@ PairConfig::PairConfig()
 	, anti_tgf_beta_half_max( 0.50 )
 	, anti_tgf_beta_hill_coefficient( 2.0 )
 	, anti_tgf_beta_global_concentration( 0.0 )
+	, car_t_reinfusion_time_min( -1.0 )
+	, car_t_reinfusion_count( 0 )
+	, car_t_reinfusion_inner_radius( 80.0 )
+	, car_t_reinfusion_outer_radius( 140.0 )
 	, car_t_base_attack_rate( 0.25 )
 	, car_t_base_damage_rate( 1.0 )
 	, tumor_damage_kill_threshold( 5.0 )
@@ -441,6 +457,12 @@ PairConfig load_config_from_parameters( void )
 	cfg.anti_tgf_beta_half_max = std::max( 1e-6, get_double_param( "anti_tgf_beta_half_max", cfg.anti_tgf_beta_half_max ) );
 	cfg.anti_tgf_beta_hill_coefficient = std::max( 1e-3, get_double_param( "anti_tgf_beta_hill_coefficient", cfg.anti_tgf_beta_hill_coefficient ) );
 	cfg.anti_tgf_beta_global_concentration = std::max( 0.0, get_double_param( "anti_tgf_beta_global_concentration", cfg.anti_tgf_beta_global_concentration ) );
+
+	// v0.6: Fractionated / repeat CAR-T re-infusion wave
+	cfg.car_t_reinfusion_time_min = get_double_param( "car_t_reinfusion_time_min", cfg.car_t_reinfusion_time_min );
+	cfg.car_t_reinfusion_count = std::max( 0, get_int_param( "car_t_reinfusion_count", cfg.car_t_reinfusion_count ) );
+	cfg.car_t_reinfusion_inner_radius = std::max( 0.0, get_double_param( "car_t_reinfusion_inner_radius", cfg.car_t_reinfusion_inner_radius ) );
+	cfg.car_t_reinfusion_outer_radius = std::max( cfg.car_t_reinfusion_inner_radius, get_double_param( "car_t_reinfusion_outer_radius", cfg.car_t_reinfusion_outer_radius ) );
 
 	// CAR-T attack, exhaustion, and clonal expansion
 	cfg.car_t_base_attack_rate = std::max( 0.0, get_double_param( "car_t_base_attack_rate", cfg.car_t_base_attack_rate ) );
@@ -806,6 +828,82 @@ void initialize_tumor_cell( PhysiCell::Cell* pCell )
 void initialize_car_t_cell( PhysiCell::Cell* pCell )
 {
 	initialize_effector_cell( pCell );
+}
+
+int infuse_effector_wave( const std::string& effector_name, int count, double inner_radius, double outer_radius )
+{
+	if( count <= 0 )
+	{ return 0; }
+
+	PhysiCell::Cell_Definition* pEffDef = PhysiCell::find_cell_definition( effector_name );
+	if( pEffDef == NULL )
+	{ return 0; }
+
+	const double two_pi = 6.28318530717958647692;
+	const bool is_2d = BioFVM::default_microenvironment_options.simulate_2D;
+	double r_in = std::max( 0.0, inner_radius );
+	double r_out = std::max( r_in, outer_radius );
+	double r_in_sq = r_in * r_in;
+	double r_out_sq = r_out * r_out;
+	double r_in_cb = r_in_sq * r_in;
+	double r_out_cb = r_out_sq * r_out;
+
+	for( int n = 0; n < count; n++ )
+	{
+		std::vector<double> pos = { 0.0, 0.0, 0.0 };
+		if( is_2d )
+		{
+			double r = std::sqrt( r_in_sq + PhysiCell::UniformRandom() * ( r_out_sq - r_in_sq ) );
+			double theta = two_pi * PhysiCell::UniformRandom();
+			pos[0] = r * std::cos( theta );
+			pos[1] = r * std::sin( theta );
+		}
+		else
+		{
+			double r = std::cbrt( r_in_cb + PhysiCell::UniformRandom() * ( r_out_cb - r_in_cb ) );
+			double theta = two_pi * PhysiCell::UniformRandom();
+			double cos_phi = 2.0 * PhysiCell::UniformRandom() - 1.0;
+			double sin_phi = std::sqrt( std::max( 0.0, 1.0 - cos_phi * cos_phi ) );
+			pos[0] = r * sin_phi * std::cos( theta );
+			pos[1] = r * sin_phi * std::sin( theta );
+			pos[2] = r * cos_phi;
+		}
+		PhysiCell::Cell* pC = PhysiCell::create_cell( *pEffDef );
+		pC->assign_position( pos );
+		initialize_effector_cell( pC );
+	}
+	return count;
+}
+
+int step_scheduled_reinfusions( double current_time )
+{
+	int total_infused = 0;
+	for( size_t i = 0; i < g_bindings.size(); i++ )
+	{
+		PairBinding& b = g_bindings[i];
+		if( !b.reinfusion_done &&
+		    b.cfg.car_t_reinfusion_time_min >= 0.0 &&
+		    b.cfg.car_t_reinfusion_count > 0 &&
+		    current_time >= b.cfg.car_t_reinfusion_time_min )
+		{
+			b.reinfusion_done = true;
+			// Mark any other bindings sharing this effector type as done so we infuse once per effector type
+			for( size_t j = i + 1; j < g_bindings.size(); j++ )
+			{
+				if( g_bindings[j].effector_type_id == b.effector_type_id )
+				{ g_bindings[j].reinfusion_done = true; }
+			}
+			int added = infuse_effector_wave(
+				b.cfg.effector_cell_name,
+				b.cfg.car_t_reinfusion_count,
+				b.cfg.car_t_reinfusion_inner_radius,
+				b.cfg.car_t_reinfusion_outer_radius );
+			total_infused += added;
+			std::cout << "[PhysiIO] Infused " << added << " fresh " << b.cfg.effector_cell_name
+				<< " cells at t = " << current_time << " min." << std::endl;
+		}
+	}
+	return total_infused;
 }
 
 void target_phenotype_function( PhysiCell::Cell* pCell, PhysiCell::Phenotype& phenotype, double dt )

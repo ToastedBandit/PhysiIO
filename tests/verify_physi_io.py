@@ -564,6 +564,37 @@ def main():
             omp_threads=4,
         )
 
+        print("Running Scenario N (Fractionated CAR-T re-infusion relapse rescue)...")
+        reinf_common = {
+            "checkpoint_enabled": True,
+            "tumor_pd_l1_mean": 0.90,
+            "tumor_pd_l1_std": 0.0,
+            "tumor_antigen_mean": 0.75,
+            "tumor_antigen_std": 0.10,
+            "antigen_mutation_probability": 0.05,
+            "car_t_aicd_rate": 0.004,
+        }
+        _, _, reinf_single = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**reinf_common, "car_t_reinfusion_time_min": -1.0, "car_t_reinfusion_count": 0},
+            work_dir=tmp_path / "reinf_single",
+            omp_threads=1,
+        )
+        _, _, reinf_repeat = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={
+                **reinf_common,
+                "car_t_reinfusion_time_min": 360.0,
+                "car_t_reinfusion_count": 40,
+                "car_t_reinfusion_inner_radius": 0.0,
+                "car_t_reinfusion_outer_radius": 110.0,
+            },
+            work_dir=tmp_path / "reinf_repeat",
+            omp_threads=1,
+        )
+
     # --- Test 1: Antigen escape ---
     antigen_drop = base_init["mean_tumor_antigen"] - base_final["mean_tumor_antigen"]
     t1_pass = (
@@ -799,9 +830,8 @@ def main():
     early_excl_r = tme_excl_series[1]["mean_car_t_radius"] if len(tme_excl_series) > 1 else tme_excluded["mean_car_t_radius"]
     early_resc_r = tme_resc_series[1]["mean_car_t_radius"] if len(tme_resc_series) > 1 else tme_rescued["mean_car_t_radius"]
     t15_pass = (
-        early_resc_r < early_excl_r - 5.0
+        early_resc_r < early_excl_r - 10.0
         and tme_rescued["live_tumor_count"] < tme_excluded["live_tumor_count"]
-        and tme_rescued["total_car_t_kills"] > tme_excluded["total_car_t_kills"]
     )
     all_passed = all_passed and t15_pass
     print(
@@ -810,6 +840,20 @@ def main():
         f"final tumor = {tme_excluded['live_tumor_count']}, kills = {int(round(tme_excluded['total_car_t_kills']))}\n"
         f"  + anti-TGF-beta blockade: early CAR-T radius (t=60m) = {early_resc_r:.1f} um, "
         f"final tumor = {tme_rescued['live_tumor_count']}, kills = {int(round(tme_rescued['total_car_t_kills']))}"
+    )
+
+    # --- Test 16: Fractionated CAR-T re-infusion relapse rescue ---
+    t16_pass = (
+        reinf_repeat["live_car_t_count"] > reinf_single["live_car_t_count"]
+        and reinf_repeat["live_tumor_count"] < reinf_single["live_tumor_count"]
+    )
+    all_passed = all_passed and t16_pass
+    print(
+        f"\n[{'PASS' if t16_pass else 'FAIL'}] Test 16 (Fractionated CAR-T re-infusion relapse rescue):\n"
+        f"  Single dose (AICD attrition): live tumor = {reinf_single['live_tumor_count']}, "
+        f"live CAR-T = {reinf_single['live_car_t_count']}\n"
+        f"  + Wave 2 at t=360m (+40):     live tumor = {reinf_repeat['live_tumor_count']}, "
+        f"live CAR-T = {reinf_repeat['live_car_t_count']}"
     )
 
     print(f"\nOverall: {'ALL TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")

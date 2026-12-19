@@ -2,6 +2,10 @@
 
 All notable changes to `PhysiIO` are documented in this file.
 
+## v0.6
+- Added **fractionated / repeat CAR-T re-infusion** (`car_t_reinfusion_time_min`, `car_t_reinfusion_count`, `infuse_effector_wave`, `step_scheduled_reinfusions`) supporting both 2D annulus and 3D spherical-shell second waves with automatic deduplication across multi-pair bindings.
+- Added unit tests and end-to-end relapse-rescue verification showing a second CAR-T wave eradicating tumors that relapse under PD-L1 + AICD attrition.
+
 ## v0.5
 - Added **solid-tumor TGF-beta TME immune exclusion & blockade** (`tme_suppression_enabled`): tumor-secreted `tgf_beta` suppresses CAR-T migration speed (down to `car_t_tme_speed_floor`), cytotoxic potency, and proliferation via a Hill suppression curve, with optional `anti_tgf_beta` rescue.
 - Added diffusing `tgf_beta` substrate and TME parameters across all PhysiCell Studio-compatible XML presets.

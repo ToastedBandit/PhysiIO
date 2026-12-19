@@ -114,6 +114,7 @@ int main( int argc, char* argv[] )
 
 			microenvironment.simulate_diffusion_decay( diffusion_dt );
 			((Cell_Container *)microenvironment.agent_container)->update_all_cells( PhysiCell_globals.current_time );
+			PhysiIO::step_scheduled_reinfusions( PhysiCell_globals.current_time );
 
 			PhysiCell_globals.current_time += diffusion_dt;
 		}
