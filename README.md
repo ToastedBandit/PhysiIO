@@ -6,8 +6,8 @@ A reusable, library-first **immuno-oncology user project and template** for [Phy
 
 Built with **zero core-engine edits** (`core/`, `BioFVM/`, and the root `Makefile` remain untouched), `PhysiIO` drops cleanly into `user_projects/` via `make load PROJ=PhysiIO` and is architected around **per-pair `(target, effector)` binding** under `namespace PhysiIO` so a single simulation can register multiple distinct effector/target pairs.
 
-![PhysiIO summary: antigen escape, CAR-T clonal expansion, dual-target escape resistance, and anti-PD-1 checkpoint rescue](docs/assets/v0.2_summary.png)
-*Left: CAR-T clears high-antigen tumor cells while antigen-low escape clones survive (blue vs. gray control; red = mean antigen). Center: Antigen engagement drives a 2.3x CAR-T clonal expansion wave (purple vs. flat gray control) alongside progressive exhaustion (orange). Right: Tandem OR-gate CAR-T clears Antigen-A-low escape tumors (translucent teal vs. dashed slate), and anti-PD-1 rescues exhaustion and tumor clearance against PD-L1-high tumors (dashed green with open diamonds vs. dashed magenta).*
+![PhysiIO summary: antigen escape, CAR-T clonal expansion, dual-target OR-gate, anti-PD-1 rescue, AND-gate bystander sparing, and delayed BiTE dosing](docs/assets/summary.png)
+*A: CAR-T clears high-antigen tumor cells while antigen-low escape clones survive (blue vs. gray control; red = mean antigen). B: Antigen engagement drives a 2.3x CAR-T clonal expansion wave (purple vs. flat gray control) alongside progressive exhaustion (orange). C: Tandem OR-gate CAR-T clears Antigen-A-low escape tumors (translucent teal vs. dashed slate), and anti-PD-1 rescues exhaustion and tumor clearance against PD-L1-high tumors (dashed green with open diamonds vs. dashed magenta). D: AND-gate CAR-T spares single-positive healthy bystanders (solid blue vs. dashed red off-tumor toxicity), and delayed BiTE dosing activates tumor clearance when turned on at 6 h (amber).*
 
 <p align="center">
   <img src="docs/assets/physi_io_demo.gif" alt="2D spatial simulation of CAR-T killing, exhaustion, and tumor antigen escape" width="460"/>
@@ -97,8 +97,8 @@ PhysiIO/
 ├── docs/
 │   ├── ARCHITECTURE.md                             # Per-pair registry, OpenMP safety, MultiCellDS alignment
 │   └── assets/
-│       ├── v0.2_summary.png                        # 3-panel summary figure
-│       ├── v0.2_physiological.png                  # 5-day physiological debulking & relapse figure
+│       ├── summary.png                             # 4-panel summary figure
+│       ├── physiological.png                       # 5-day physiological debulking, AICD & relapse figure
 │       └── physi_io_demo.gif                       # 2D spatial demo animation (< 1 MB)
 ├── config/
 │   ├── PhysiCell_settings.xml                      # Fast 12-hour Accelerated Verification Regime (10 min saves)
@@ -111,8 +111,8 @@ PhysiIO/
 │   ├── custom.h                                    # Thin PhysiCell project header
 │   └── custom.cpp                                  # Thin 2D/3D scene wrapper delegating to PhysiIO
 ├── scripts/
-│   ├── plot_results.py                             # Reproduces docs/assets/v0.2_summary.png
-│   ├── plot_physiological.py                       # Reproduces docs/assets/v0.2_physiological.png
+│   ├── plot_results.py                             # Reproduces docs/assets/summary.png
+│   ├── plot_physiological.py                       # Reproduces docs/assets/physiological.png
 │   └── make_demo_gif.py                            # Reproduces docs/assets/physi_io_demo.gif
 ├── tests/
 │   ├── test_physi_io_unit.cpp                      # Standalone C++11 unit tests for kinetic functions

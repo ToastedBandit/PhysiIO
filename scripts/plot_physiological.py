@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run and verify the 5-day physiological preset (PhysiCell_settings_physiological.xml)
-and generate docs/assets/v0.2_physiological.png.
+and generate docs/assets/physiological.png.
 """
 
 import glob
@@ -91,7 +91,7 @@ def render_physiological_svg(days, series, out_png: Path):
     svg_parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="DejaVu Sans, Arial, sans-serif">',
         f'<rect width="{W}" height="{H}" fill="white"/>',
-        f'<text x="{W/2:.0f}" y="27" text-anchor="middle" font-size="16" font-weight="bold" fill="#111827">PhysiIO v0.2.1 - 5-Day Physiological Myeloma / CAR-T Preset (checkpoint + cytokines enabled)</text>',
+        f'<text x="{W/2:.0f}" y="27" text-anchor="middle" font-size="16" font-weight="bold" fill="#111827">PhysiIO (v0.4) - 5-Day Physiological Myeloma / CAR-T Preset (checkpoint + cytokines + AICD)</text>',
         panel_axes(
             ax0, ax1, ay0, ay1,
             "A. Tumor Burden, Antigen &amp; Adaptive PD-L1", "Time (days)",
@@ -148,7 +148,7 @@ def render_physiological_svg(days, series, out_png: Path):
 
 def main():
     phys_xml = PROJECT_DIR / "config" / "PhysiCell_settings_physiological.xml"
-    out_png = PROJECT_DIR / "docs" / "assets" / "v0.2_physiological.png"
+    out_png = PROJECT_DIR / "docs" / "assets" / "physiological.png"
     exe = PHYSICELL_ROOT / "project"
     if not exe.exists():
         raise FileNotFoundError(f"Compiled executable not found at {exe}. Run 'make load PROJ=PhysiIO && make' first.")
@@ -161,6 +161,8 @@ def main():
         tree = ET.parse(phys_xml)
         root = tree.getroot()
         root.find("./save/folder").text = str(out_dir)
+        # Sample every 6 hours for a crisp 21-point plot
+        root.find("./save/full_data/interval").text = "360"
         cfg_path = tp / "PhysiCell_settings_physiological.xml"
         tree.write(cfg_path, encoding="utf-8")
 

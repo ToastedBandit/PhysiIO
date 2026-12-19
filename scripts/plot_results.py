@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Generate the 3-panel PhysiIO v0.2 summary figure (docs/assets/v0.2_summary.png).
+"""Generate the 4-panel PhysiIO summary figure (docs/assets/summary.png).
 
-Runs deterministic scenarios via ./project and renders:
+Runs deterministic scenarios via ./project and renders a 2x2 grid:
   - Panel A: Tumor clearance (treatment vs antigen=0 control) & mean antigen_level
   - Panel B: CAR-T clonal expansion wave (treatment vs control) & mean exhaustion
-  - Panel C: v0.2 Dual-Target OR-gate escape resistance & anti-PD-1 checkpoint rescue
-
-Uses matplotlib if installed; otherwise renders a crisp SVG and rasterizes via rsvg-convert.
+  - Panel C: Dual-target OR-gate escape resistance & anti-PD-1 checkpoint rescue
+  - Panel D: Multi-pair AND-gate bystander sparing & delayed BiTE dosing window
 """
 
 import shutil
@@ -24,7 +23,7 @@ from verify_physi_io import run_simulation  # noqa: E402
 
 
 def render_with_svg(times_h, data, out_png: Path):
-    W, H = 1620, 490
+    W, H = 1280, 880
 
     def map_x(val, x0, x1, vmin, vmax):
         return x0 + (val - vmin) / max(1e-9, vmax - vmin) * (x1 - x0)
@@ -43,7 +42,7 @@ def render_with_svg(times_h, data, out_png: Path):
         stroke_w = "1.8" if open_marker else "0.9"
         for px, py in pts:
             if marker == "circle":
-                parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.8" fill="{fill_c}" stroke="{stroke_c}" stroke-width="{stroke_w}"/>')
+                parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.7" fill="{fill_c}" stroke="{stroke_c}" stroke-width="{stroke_w}"/>')
             elif marker == "square":
                 parts.append(f'<rect x="{px-3.0:.1f}" y="{py-3.0:.1f}" width="6.0" height="6.0" fill="{fill_c}" stroke="{stroke_c}" stroke-width="{stroke_w}"/>')
             elif marker == "triangle":
@@ -67,28 +66,32 @@ def render_with_svg(times_h, data, out_png: Path):
         for xv in xticks:
             px = map_x(xv, x0, x1, xmin, xmax)
             elems.append(f'<line x1="{px:.1f}" y1="{y1}" x2="{px:.1f}" y2="{y0}" stroke="#eef2f6" stroke-width="1"/>')
-            elems.append(f'<text x="{px:.1f}" y="{y0+19}" text-anchor="middle" font-size="11.5" fill="#333">{xv:.0f}</text>')
+            elems.append(f'<text x="{px:.1f}" y="{y0+18}" text-anchor="middle" font-size="11.5" fill="#333">{xv:.0f}</text>')
         cx = (x0 + x1) / 2
         cy = (y0 + y1) / 2
         elems.append(f'<text x="{cx:.1f}" y="{y1-14}" text-anchor="middle" font-size="14.5" font-weight="bold" fill="#1f2328">{title}</text>')
-        elems.append(f'<text x="{cx:.1f}" y="{y0+42}" text-anchor="middle" font-size="12.5" fill="#24292f">{xlabel}</text>')
-        elems.append(f'<text x="{x0-46}" y="{cy:.1f}" text-anchor="middle" font-size="12.5" font-weight="600" fill="{color_l}" transform="rotate(-90 {x0-46} {cy:.1f})">{ylabel_l}</text>')
+        elems.append(f'<text x="{cx:.1f}" y="{y0+38}" text-anchor="middle" font-size="12.5" fill="#24292f">{xlabel}</text>')
+        elems.append(f'<text x="{x0-48}" y="{cy:.1f}" text-anchor="middle" font-size="12.5" font-weight="600" fill="{color_l}" transform="rotate(-90 {x0-48} {cy:.1f})">{ylabel_l}</text>')
         if ylabel_r:
-            elems.append(f'<text x="{x1+50}" y="{cy:.1f}" text-anchor="middle" font-size="12.5" font-weight="600" fill="{color_r}" transform="rotate(90 {x1+50} {cy:.1f})">{ylabel_r}</text>')
+            elems.append(f'<text x="{x1+52}" y="{cy:.1f}" text-anchor="middle" font-size="12.5" font-weight="600" fill="{color_r}" transform="rotate(90 {x1+52} {cy:.1f})">{ylabel_r}</text>')
         return "\n".join(elems)
 
     tmax = max(times_h)
     xticks = [0, 2, 4, 6, 8, 10, 12]
 
-    # 3 panel coordinates
-    ax0, ax1, ay0, ay1 = 76, 468, 412, 72
-    bx0, bx1, by0, by1 = 602, 994, 412, 72
-    cx0, cx1, cy0, cy1 = 1140, 1560, 412, 72
+    # 2x2 grid coordinates
+    ax0, ax1, ay0, ay1 = 80, 560, 395, 75
+    bx0, bx1, by0, by1 = 710, 1190, 395, 75
+    cx0, cx1, cy0, cy1 = 80, 560, 815, 495
+    dx0, dx1, dy0, dy1 = 710, 1190, 815, 495
+
+    bite_x = map_x(6.0, dx0, dx1, 0.0, tmax)
+    ymax_d_bite = 240.0
 
     svg_parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="DejaVu Sans, Arial, sans-serif">',
         f'<rect width="{W}" height="{H}" fill="white"/>',
-        f'<text x="{W/2:.0f}" y="28" text-anchor="middle" font-size="16.5" font-weight="bold" fill="#111827">PhysiIO v0.2 — Antigen Escape, CAR-T Clonal Expansion, Dual-Target &amp; Checkpoint Rescue (seed = 42)</text>',
+        f'<text x="{W/2:.0f}" y="30" text-anchor="middle" font-size="17" font-weight="bold" fill="#111827">PhysiIO (v0.4) - Emergent Immuno-Oncology Dynamics (seed = 42)</text>',
         # Panel A
         panel_axes(
             ax0, ax1, ay0, ay1,
@@ -102,13 +105,13 @@ def render_with_svg(times_h, data, out_png: Path):
         polyline(times_h, data["ctrl_tumor"], ax0, ax1, ay0, ay1, 0.0, tmax, 0.0, 300.0, "#6e7781", width=2.0, dash="6,4", marker="square"),
         polyline(times_h, data["treat_tumor"], ax0, ax1, ay0, ay1, 0.0, tmax, 0.0, 300.0, "#1f77b4", width=2.6, marker="circle"),
         polyline(times_h, data["treat_antigen"], ax0, ax1, ay0, ay1, 0.0, tmax, 0.0, 0.60, "#d62728", width=2.6, marker="triangle"),
-        f'<rect x="{ax0+10}" y="{ay1+8}" width="212" height="62" rx="4" fill="white" fill-opacity="0.92" stroke="#d0d7de"/>',
+        f'<rect x="{ax0+10}" y="{ay1+8}" width="218" height="62" rx="4" fill="white" fill-opacity="0.92" stroke="#d0d7de"/>',
         f'<line x1="{ax0+18}" y1="{ay1+23}" x2="{ax0+38}" y2="{ay1+23}" stroke="#1f77b4" stroke-width="2.6"/>',
-        f'<text x="{ax0+45}" y="{ay1+27}" font-size="11" fill="#24292f">Live tumor (treatment)</text>',
+        f'<text x="{ax0+45}" y="{ay1+27}" font-size="11.5" fill="#24292f">Live tumor (treatment)</text>',
         f'<line x1="{ax0+18}" y1="{ay1+41}" x2="{ax0+38}" y2="{ay1+41}" stroke="#6e7781" stroke-width="2.0" stroke-dasharray="6,4"/>',
-        f'<text x="{ax0+45}" y="{ay1+45}" font-size="11" fill="#24292f">Live tumor (antigen=0 ctrl)</text>',
+        f'<text x="{ax0+45}" y="{ay1+45}" font-size="11.5" fill="#24292f">Live tumor (antigen=0 ctrl)</text>',
         f'<line x1="{ax0+18}" y1="{ay1+59}" x2="{ax0+38}" y2="{ay1+59}" stroke="#d62728" stroke-width="2.6"/>',
-        f'<text x="{ax0+45}" y="{ay1+63}" font-size="11" fill="#24292f">Mean antigen_level</text>',
+        f'<text x="{ax0+45}" y="{ay1+63}" font-size="11.5" fill="#24292f">Mean antigen_level (right)</text>',
         # Panel B
         panel_axes(
             bx0, bx1, by0, by1,
@@ -122,17 +125,17 @@ def render_with_svg(times_h, data, out_png: Path):
         polyline(times_h, data["ctrl_cart"], bx0, bx1, by0, by1, 0.0, tmax, 0.0, 100.0, "#6e7781", width=2.0, dash="6,4", marker="square"),
         polyline(times_h, data["treat_cart"], bx0, bx1, by0, by1, 0.0, tmax, 0.0, 100.0, "#7c3aed", width=2.6, marker="circle"),
         polyline(times_h, data["treat_exh"], bx0, bx1, by0, by1, 0.0, tmax, 0.0, 0.50, "#d97706", width=2.6, marker="diamond"),
-        f'<rect x="{bx1-206}" y="{by0-68}" width="198" height="62" rx="4" fill="white" fill-opacity="0.92" stroke="#d0d7de"/>',
-        f'<line x1="{bx1-198}" y1="{by0-53}" x2="{bx1-178}" y2="{by0-53}" stroke="#7c3aed" stroke-width="2.6"/>',
-        f'<text x="{bx1-171}" y="{by0-49}" font-size="11" fill="#24292f">CAR-T count (treatment)</text>',
-        f'<line x1="{bx1-198}" y1="{by0-35}" x2="{bx1-178}" y2="{by0-35}" stroke="#6e7781" stroke-width="2.0" stroke-dasharray="6,4"/>',
-        f'<text x="{bx1-171}" y="{by0-31}" font-size="11" fill="#24292f">CAR-T count (antigen=0 ctrl)</text>',
-        f'<line x1="{bx1-198}" y1="{by0-17}" x2="{bx1-178}" y2="{by0-17}" stroke="#d97706" stroke-width="2.6"/>',
-        f'<text x="{bx1-171}" y="{by0-13}" font-size="11" fill="#24292f">Mean exhaustion (right)</text>',
+        f'<rect x="{bx1-214}" y="{by0-68}" width="206" height="62" rx="4" fill="white" fill-opacity="0.92" stroke="#d0d7de"/>',
+        f'<line x1="{bx1-206}" y1="{by0-53}" x2="{bx1-186}" y2="{by0-53}" stroke="#7c3aed" stroke-width="2.6"/>',
+        f'<text x="{bx1-179}" y="{by0-49}" font-size="11.5" fill="#24292f">CAR-T count (treatment)</text>',
+        f'<line x1="{bx1-206}" y1="{by0-35}" x2="{bx1-186}" y2="{by0-35}" stroke="#6e7781" stroke-width="2.0" stroke-dasharray="6,4"/>',
+        f'<text x="{bx1-179}" y="{by0-31}" font-size="11.5" fill="#24292f">CAR-T count (antigen=0 ctrl)</text>',
+        f'<line x1="{bx1-206}" y1="{by0-17}" x2="{bx1-186}" y2="{by0-17}" stroke="#d97706" stroke-width="2.6"/>',
+        f'<text x="{bx1-179}" y="{by0-13}" font-size="11.5" fill="#24292f">Mean exhaustion (right)</text>',
         # Panel C
         panel_axes(
             cx0, cx1, cy0, cy1,
-            "C. v0.2 Dual-Target &amp; Anti-PD-1 Rescue", "Time (hours)",
+            "C. Dual-Target OR-Gate &amp; Anti-PD-1 Rescue", "Time (hours)",
             "Live tumor count", "",
             "#1f2328", "#1f2328",
             0.0, tmax, xticks,
@@ -142,16 +145,39 @@ def render_with_svg(times_h, data, out_png: Path):
         polyline(times_h, data["tandem_tumor"], cx0, cx1, cy0, cy1, 0.0, tmax, 0.0, 240.0, "#0d9488", width=6.0, marker="circle", opacity=0.45),
         polyline(times_h, data["pdl1_untreated_tumor"], cx0, cx1, cy0, cy1, 0.0, tmax, 0.0, 240.0, "#c026d3", width=2.2, dash="5,4", marker="triangle"),
         polyline(times_h, data["pdl1_rescue_tumor"], cx0, cx1, cy0, cy1, 0.0, tmax, 0.0, 240.0, "#15803d", width=2.4, dash="4,3", marker="diamond", open_marker=True),
-        f'<rect x="{cx0+10}" y="{cy1+8}" width="260" height="80" rx="4" fill="white" fill-opacity="0.92" stroke="#d0d7de"/>',
+        f'<rect x="{cx0+10}" y="{cy1+8}" width="268" height="80" rx="4" fill="white" fill-opacity="0.92" stroke="#d0d7de"/>',
         f'<line x1="{cx0+18}" y1="{cy1+23}" x2="{cx0+38}" y2="{cy1+23}" stroke="#64748b" stroke-width="2.2" stroke-dasharray="6,4"/>',
-        f'<text x="{cx0+45}" y="{cy1+27}" font-size="11" fill="#24292f">Single-target (AgA-low escape)</text>',
+        f'<text x="{cx0+45}" y="{cy1+27}" font-size="11.5" fill="#24292f">Single-target (AgA-low escape)</text>',
         f'<line x1="{cx0+18}" y1="{cy1+41}" x2="{cx0+38}" y2="{cy1+41}" stroke="#0d9488" stroke-width="5.5" stroke-opacity="0.45"/>',
-        f'<text x="{cx0+45}" y="{cy1+45}" font-size="11" fill="#24292f">Tandem OR-gate (AgA OR AgB)</text>',
+        f'<text x="{cx0+45}" y="{cy1+45}" font-size="11.5" fill="#24292f">Tandem OR-gate (AgA OR AgB)</text>',
         f'<line x1="{cx0+18}" y1="{cy1+59}" x2="{cx0+38}" y2="{cy1+59}" stroke="#c026d3" stroke-width="2.2" stroke-dasharray="5,4"/>',
-        f'<text x="{cx0+45}" y="{cy1+63}" font-size="11" fill="#24292f">PD-L1-high (untreated, exh=0.98)</text>',
+        f'<text x="{cx0+45}" y="{cy1+63}" font-size="11.5" fill="#24292f">PD-L1-high (untreated, exh=0.98)</text>',
         f'<line x1="{cx0+18}" y1="{cy1+77}" x2="{cx0+38}" y2="{cy1+77}" stroke="#15803d" stroke-width="2.4" stroke-dasharray="4,3"/>',
         f'<polygon points="{cx0+28},{cy1+73} {cx0+32},{cy1+77} {cx0+28},{cy1+81} {cx0+24},{cy1+77}" fill="white" stroke="#15803d" stroke-width="1.6"/>',
-        f'<text x="{cx0+45}" y="{cy1+81}" font-size="11" fill="#24292f">PD-L1-high + anti-PD-1 (exh=0.32)</text>',
+        f'<text x="{cx0+45}" y="{cy1+81}" font-size="11.5" fill="#24292f">PD-L1-high + anti-PD-1 (exh=0.32)</text>',
+        # Panel D: Multi-pair bystander sparing & delayed BiTE dosing
+        panel_axes(
+            dx0, dx1, dy0, dy1,
+            "D. AND-Gate Bystander Sparing &amp; Delayed BiTE", "Time (hours)",
+            "Healthy bystander count", "Delayed BiTE tumor count",
+            "#2563eb", "#b45309",
+            0.0, tmax, xticks,
+            0.0, 80.0, [0, 20, 40, 60, 80],
+            0.0, ymax_d_bite, [0, 60, 120, 180, 240],
+            fmt_l="{:.0f}", fmt_r="{:.0f}",
+        ),
+        f'<line x1="{bite_x:.1f}" y1="{dy1}" x2="{bite_x:.1f}" y2="{dy0}" stroke="#b45309" stroke-width="1.5" stroke-dasharray="4,4" stroke-opacity="0.7"/>',
+        f'<text x="{bite_x+5:.1f}" y="{dy1+16}" font-size="10.5" font-weight="600" fill="#b45309">BiTE ON (6 h)</text>',
+        polyline(times_h, data["bys_single"], dx0, dx1, dy0, dy1, 0.0, tmax, 0.0, 80.0, "#dc2626", width=2.4, dash="6,4", marker="square"),
+        polyline(times_h, data["bys_and"], dx0, dx1, dy0, dy1, 0.0, tmax, 0.0, 80.0, "#2563eb", width=2.6, marker="circle"),
+        polyline(times_h, data["timed_bite_tumor"], dx0, dx1, dy0, dy1, 0.0, tmax, 0.0, ymax_d_bite, "#b45309", width=2.6, marker="diamond"),
+        f'<rect x="{dx0+10}" y="{dy0-68}" width="256" height="62" rx="4" fill="white" fill-opacity="0.92" stroke="#d0d7de"/>',
+        f'<line x1="{dx0+18}" y1="{dy0-53}" x2="{dx0+38}" y2="{dy0-53}" stroke="#2563eb" stroke-width="2.6"/>',
+        f'<text x="{dx0+45}" y="{dy0-49}" font-size="11.5" fill="#24292f">Healthy bystander (AND-gate spared)</text>',
+        f'<line x1="{dx0+18}" y1="{dy0-35}" x2="{dx0+38}" y2="{dy0-35}" stroke="#dc2626" stroke-width="2.4" stroke-dasharray="6,4"/>',
+        f'<text x="{dx0+45}" y="{dy0-31}" font-size="11.5" fill="#24292f">Healthy bystander (single-target)</text>',
+        f'<line x1="{dx0+18}" y1="{dy0-17}" x2="{dx0+38}" y2="{dy0-17}" stroke="#b45309" stroke-width="2.6"/>',
+        f'<text x="{dx0+45}" y="{dy0-13}" font-size="11.5" fill="#24292f">Tumor under delayed BiTE (right)</text>',
         "</svg>",
     ]
 
@@ -163,7 +189,7 @@ def render_with_svg(times_h, data, out_png: Path):
     try:
         rsvg = shutil.which("rsvg-convert")
         if rsvg:
-            subprocess.run([rsvg, "-w", "1620", "-o", str(out_png), str(svg_path)], check=True)
+            subprocess.run([rsvg, "-w", "1400", "-o", str(out_png), str(svg_path)], check=True)
         else:
             magick = shutil.which("magick") or shutil.which("convert")
             if not magick:
@@ -175,7 +201,8 @@ def render_with_svg(times_h, data, out_png: Path):
 
 def main():
     base_xml = PROJECT_DIR / "config" / "PhysiCell_settings.xml"
-    out_png = PROJECT_DIR / "docs" / "assets" / "v0.2_summary.png"
+    bystander_xml = PROJECT_DIR / "config" / "PhysiCell_settings_bystander.xml"
+    out_png = PROJECT_DIR / "docs" / "assets" / "summary.png"
 
     dt_common = {
         "tumor_antigen_mean": 0.05,
@@ -194,7 +221,7 @@ def main():
         "tumor_pd_l1_std": 0.05,
     }
 
-    with tempfile.TemporaryDirectory(prefix="pc_plot_v02_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pc_plot_v04_") as tmp:
         tp = Path(tmp)
         _, treat, _ = run_simulation(PHYSICELL_ROOT, base_xml, {}, tp / "treat", 1)
         _, ctrl, _ = run_simulation(
@@ -208,6 +235,22 @@ def main():
         _, tandem, _ = run_simulation(PHYSICELL_ROOT, base_xml, {**dt_common, "dual_target_enabled": True}, tp / "td", 1)
         _, pdl1_un, _ = run_simulation(PHYSICELL_ROOT, base_xml, {**cp_common, "anti_pd1_global_concentration": 0.0}, tp / "pu", 1)
         _, pdl1_res, _ = run_simulation(PHYSICELL_ROOT, base_xml, {**cp_common, "anti_pd1_global_concentration": 3.0}, tp / "pr", 1)
+        _, bys_single, _ = run_simulation(PHYSICELL_ROOT, bystander_xml, {"dual_target_enabled": False}, tp / "bs", 1)
+        _, bys_and, _ = run_simulation(PHYSICELL_ROOT, bystander_xml, {"dual_target_enabled": True, "dual_target_logic": "and_min"}, tp / "ba", 1)
+        _, timed_bite, _ = run_simulation(
+            PHYSICELL_ROOT,
+            base_xml,
+            {
+                "bite_enabled": True,
+                "bite_global_concentration": 2.0,
+                "bite_dose_start_min": 360.0,
+                "tumor_antigen_mean": 0.85,
+                "tumor_antigen_std": 0.05,
+                "antigen_mutation_probability": 0.0,
+            },
+            tp / "tb",
+            1,
+        )
 
     times_h = [s["time"] / 60.0 for s in treat]
     data = {
@@ -221,10 +264,13 @@ def main():
         "tandem_tumor": [s["live_tumor_count"] for s in tandem],
         "pdl1_untreated_tumor": [s["live_tumor_count"] for s in pdl1_un],
         "pdl1_rescue_tumor": [s["live_tumor_count"] for s in pdl1_res],
+        "bys_single": [s["live_bystander_count"] for s in bys_single],
+        "bys_and": [s["live_bystander_count"] for s in bys_and],
+        "timed_bite_tumor": [s["live_tumor_count"] for s in timed_bite],
     }
 
     render_with_svg(times_h, data, out_png)
-    print(f"Saved 3-panel plot to {out_png}")
+    print(f"Saved 4-panel plot to {out_png}")
 
 
 if __name__ == "__main__":
