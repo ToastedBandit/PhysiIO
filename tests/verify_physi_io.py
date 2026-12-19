@@ -16,6 +16,11 @@ asserts six emergent and integrity checks:
      CAR-T exhaustion and improves tumor clearance vs untreated PD-L1-high control.
   7. Cytokine feedback loop (IFN-gamma + IL-2): active CAR-T engagement upregulates
      tumor pd_l1_level via local IFN-gamma and boosts CAR-T expansion via local IL-2.
+  8. AND-gate safety (bystander sparing): single-positive (A-high, B=0) cells are
+     spared under and_min logic while double-positive (A-high, B-high) cells are cleared.
+  9. BiTE drug-gated bridging: zero kills when BiTE = 0, tumor clearance when BiTE > 0.
+ 10. 3D tumor-spheroid infiltration smoke test: 3D CAR-T shell migrates inward,
+     kills tumor cells, and produces zero NaNs/out-of-range states.
 """
 
 import glob
@@ -94,6 +99,7 @@ def summarize_snapshot(snap):
     tumor_id = types["tumor_cell"]
     car_t_id = types["car_t_cell"]
 
+    idx_pos = labels["position"]
     idx_type = labels["cell_type"]
     idx_dead = labels["dead"]
     idx_antigen = labels["antigen_level"]
@@ -112,12 +118,18 @@ def summarize_snapshot(snap):
     car_t_kills = []
     car_t_eff_attacks = []
     car_t_activations = []
+    car_t_radii = []
+    max_abs_z = 0.0
     has_invalid_values = False
 
     def check_unit(v):
         return (not math.isfinite(v)) or v < -1e-9 or v > 1.0 + 1e-9
 
     for cell in snap["cells"]:
+        px, py, pz = cell[idx_pos], cell[idx_pos + 1], cell[idx_pos + 2]
+        if not (math.isfinite(px) and math.isfinite(py) and math.isfinite(pz)):
+            has_invalid_values = True
+        max_abs_z = max(max_abs_z, abs(pz))
         ctype = int(round(cell[idx_type]))
         is_dead = cell[idx_dead] > 0.5
         if ctype == tumor_id:
@@ -154,6 +166,7 @@ def summarize_snapshot(snap):
             car_t_exhaustions.append(exh)
             car_t_kills.append(kills)
             car_t_eff_attacks.append(eff)
+            car_t_radii.append(math.sqrt(px * px + py * py + pz * pz))
             if idx_activation is not None:
                 act = cell[idx_activation]
                 if check_unit(act):
@@ -172,6 +185,8 @@ def summarize_snapshot(snap):
         "total_car_t_kills": sum(car_t_kills),
         "mean_car_t_effective_attack_rate": statistics.mean(car_t_eff_attacks) if car_t_eff_attacks else float("nan"),
         "mean_car_t_activation": statistics.mean(car_t_activations) if car_t_activations else 0.0,
+        "mean_car_t_radius": statistics.mean(car_t_radii) if car_t_radii else float("nan"),
+        "max_abs_z": max_abs_z,
         "has_invalid_values": has_invalid_values,
     }
 
@@ -347,6 +362,62 @@ def main():
             omp_threads=1,
         )
 
+        print("Running Scenario G (AND-gate safety: single-positive bystander sparing vs double-positive killing)...")
+        and_common = {
+            "dual_target_enabled": True,
+            "dual_target_logic": "and_min",
+            "tumor_antigen_mean": 0.90,
+            "tumor_antigen_std": 0.0,
+            "antigen_mutation_probability": 0.0,
+            "antigen_b_mutation_probability": 0.0,
+        }
+        _, _, and_bystander = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**and_common, "tumor_antigen_b_mean": 0.0, "tumor_antigen_b_std": 0.0},
+            work_dir=tmp_path / "and_bystander",
+            omp_threads=1,
+        )
+        _, _, and_double_pos = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**and_common, "tumor_antigen_b_mean": 0.90, "tumor_antigen_b_std": 0.0},
+            work_dir=tmp_path / "and_double_pos",
+            omp_threads=1,
+        )
+
+        print("Running Scenario H (BiTE drug-gated bridging: BiTE=0 vs BiTE=2.0)...")
+        bite_common = {
+            "bite_enabled": True,
+            "tumor_antigen_mean": 0.85,
+            "tumor_antigen_std": 0.05,
+            "antigen_mutation_probability": 0.0,
+        }
+        _, _, bite_off = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**bite_common, "bite_global_concentration": 0.0},
+            work_dir=tmp_path / "bite_off",
+            omp_threads=1,
+        )
+        _, _, bite_on = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**bite_common, "bite_global_concentration": 2.0},
+            work_dir=tmp_path / "bite_on",
+            omp_threads=1,
+        )
+
+        print("Running Scenario I (3D tumor-spheroid infiltration smoke test, 4 threads)...")
+        spheroid_xml = project_dir / "config" / "PhysiCell_settings_3D_spheroid.xml"
+        s3d_init, s3d_series, s3d_final = run_simulation(
+            physicell_root,
+            spheroid_xml,
+            overrides={},
+            work_dir=tmp_path / "spheroid_3d",
+            omp_threads=4,
+        )
+
     # --- Test 1: Antigen escape ---
     antigen_drop = base_init["mean_tumor_antigen"] - base_final["mean_tumor_antigen"]
     t1_pass = (
@@ -475,7 +546,56 @@ def main():
         f"live CAR-T = {cyto_on_final['live_car_t_count']}"
     )
 
-    print(f"\nOverall: {'ALL 7 TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")
+    # --- Test 8: AND-gate safety (bystander sparing) ---
+    t8_pass = (
+        and_bystander["total_car_t_kills"] == 0.0
+        and and_bystander["live_tumor_count"] >= 120
+        and and_double_pos["total_car_t_kills"] > 50
+        and and_double_pos["live_tumor_count"] < 20
+    )
+    all_passed = all_passed and t8_pass
+    print(
+        f"\n[{'PASS' if t8_pass else 'FAIL'}] Test 8 (AND-gate bystander sparing):\n"
+        f"  Single-positive bystander (A=0.9, B=0.0): live tumor = {and_bystander['live_tumor_count']}, "
+        f"kills = {int(round(and_bystander['total_car_t_kills']))}\n"
+        f"  Double-positive target    (A=0.9, B=0.9): live tumor = {and_double_pos['live_tumor_count']}, "
+        f"kills = {int(round(and_double_pos['total_car_t_kills']))}"
+    )
+
+    # --- Test 9: BiTE drug-gated bridging ---
+    t9_pass = (
+        bite_off["total_car_t_kills"] == 0.0
+        and bite_off["live_tumor_count"] >= 120
+        and bite_on["total_car_t_kills"] > 50
+        and bite_on["live_tumor_count"] < 20
+    )
+    all_passed = all_passed and t9_pass
+    print(
+        f"\n[{'PASS' if t9_pass else 'FAIL'}] Test 9 (BiTE drug-gated bridging):\n"
+        f"  BiTE = 0.0: live tumor = {bite_off['live_tumor_count']}, kills = {int(round(bite_off['total_car_t_kills']))}\n"
+        f"  BiTE = 2.0: live tumor = {bite_on['live_tumor_count']}, kills = {int(round(bite_on['total_car_t_kills']))}"
+    )
+
+    # --- Test 10: 3D tumor-spheroid infiltration ---
+    s3d_invalid = s3d_init["has_invalid_values"] or s3d_final["has_invalid_values"] or any(
+        s["has_invalid_values"] for s in s3d_series
+    )
+    t10_pass = (
+        not s3d_invalid
+        and s3d_init["max_abs_z"] > 20.0
+        and s3d_final["mean_car_t_radius"] < s3d_init["mean_car_t_radius"] - 10.0
+        and s3d_final["total_car_t_kills"] > 0
+    )
+    all_passed = all_passed and t10_pass
+    print(
+        f"\n[{'PASS' if t10_pass else 'FAIL'}] Test 10 (3D tumor-spheroid infiltration, 4 threads):\n"
+        f"  Invalid/NaN states: {'YES' if s3d_invalid else 'none'}, initial max |z| = {s3d_init['max_abs_z']:.1f} micron\n"
+        f"  Mean CAR-T radius: {s3d_init['mean_car_t_radius']:.1f} -> {s3d_final['mean_car_t_radius']:.1f} micron (inward infiltration)\n"
+        f"  Live tumor: {s3d_init['live_tumor_count']} -> {s3d_final['live_tumor_count']}, "
+        f"kills = {int(round(s3d_final['total_car_t_kills']))}"
+    )
+
+    print(f"\nOverall: {'ALL 10 TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")
     sys.exit(0 if all_passed else 1)
 
 

@@ -27,9 +27,9 @@ struct PairConfig
 	double antigen_hill_half_max;
 	double antigen_hill_coefficient;
 
-	// v0.2: Dual-target / tandem CAR-T (Antigen B + OR-gate logic)
+	// v0.2/v0.3: Dual-target / tandem CAR-T (Antigen B + OR/AND-gate logic)
 	bool dual_target_enabled;
-	std::string dual_target_logic; // "or_max" -> max(fA, fB); "or_prob" -> 1 - (1-fA)(1-fB)
+	std::string dual_target_logic; // "or_max", "or_prob", "and_min", "and_prod"
 	double tumor_antigen_b_mean;
 	double tumor_antigen_b_std;
 	double tumor_antigen_b_min;
@@ -63,6 +63,13 @@ struct PairConfig
 	double pd_l1_decay_rate;
 	double il2_proliferation_boost;
 	double il2_half_max;
+
+	// v0.3: Bispecific T-cell Engager (BiTE) drug-gated bridging
+	bool bite_enabled;
+	std::string bite_substrate_name;
+	double bite_half_max;
+	double bite_hill_coefficient;
+	double bite_global_concentration;
 
 	// CAR-T attack and exhaustion kinetics
 	double car_t_base_attack_rate;
@@ -117,6 +124,7 @@ void initialize_car_t_cell( PhysiCell::Cell* pCell );
 // Pure kinetic helpers
 double compute_hill_recognition( double antigen_level, double half_max, double hill_n, bool use_hill );
 double compute_target_recognition( const PairConfig& cfg, double antigen_a, double antigen_b );
+double compute_bite_bridging( const PairConfig& cfg, double bite_conc );
 double compute_effector_potency( const PairConfig& cfg, double exhaustion );
 double compute_effective_pd_l1( const PairConfig& cfg, double pd_l1_level, double anti_pd1_conc );
 

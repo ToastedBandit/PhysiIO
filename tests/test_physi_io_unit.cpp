@@ -1,0 +1,119 @@
+// Standalone C++11 unit tests for PhysiIO v0.3 pure kinetic functions.
+// Compile from PhysiCell root (after `make load PROJ=PhysiIO && make -j4`):
+//   g++ -std=c++11 -O2 -fopenmp -I. user_projects/PhysiIO/tests/test_physi_io_unit.cpp \
+//       physi_io.o BioFVM_*.o PhysiCell_*.o pugixml.o -o test_physi_io_unit && ./test_physi_io_unit
+
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+#include "custom_modules/physi_io.h"
+
+namespace
+{
+
+int g_failures = 0;
+
+void check( bool cond, const std::string& msg )
+{
+	if( !cond )
+	{
+		std::cerr << "[FAIL] " << msg << std::endl;
+		g_failures++;
+	}
+	else
+	{
+		std::cout << "[PASS] " << msg << std::endl;
+	}
+}
+
+bool near( double a, double b, double eps = 1e-6 )
+{
+	return std::fabs( a - b ) <= eps;
+}
+
+} // namespace
+
+int main()
+{
+	// 1. Hill & linear antigen recognition
+	check( near( PhysiIO::compute_hill_recognition( 0.0, 0.35, 3.0, true ), 0.0 ),
+	       "Hill recognition is strictly 0 at antigen = 0" );
+	check( near( PhysiIO::compute_hill_recognition( 0.35, 0.35, 3.0, true ), 0.5 ),
+	       "Hill recognition equals 0.5 at antigen = K" );
+	check( PhysiIO::compute_hill_recognition( 0.9, 0.35, 3.0, true ) > 0.9,
+	       "Hill recognition saturates (> 0.9) at high antigen" );
+	check( near( PhysiIO::compute_hill_recognition( 0.42, 0.35, 3.0, false ), 0.42 ),
+	       "Linear mode returns antigen unchanged" );
+
+	// 2. Dual-target logic gates: or_max, or_prob, and_min, and_prod
+	PhysiIO::PairConfig cfg;
+	cfg.use_hill_antigen_recognition = false; // exact arithmetic checks
+	cfg.dual_target_enabled = true;
+
+	cfg.dual_target_logic = "or_max";
+	check( near( PhysiIO::compute_target_recognition( cfg, 0.0, 0.8 ), 0.8 ),
+	       "OR-max recognizes single-positive (A=0, B=0.8)" );
+
+	cfg.dual_target_logic = "or_prob";
+	check( near( PhysiIO::compute_target_recognition( cfg, 0.5, 0.5 ), 0.75 ),
+	       "OR-prob computes 1 - (1-0.5)(1-0.5) = 0.75" );
+
+	cfg.dual_target_logic = "and_min";
+	check( near( PhysiIO::compute_target_recognition( cfg, 0.9, 0.0 ), 0.0 ),
+	       "AND-min spares single-positive bystander (A=0.9, B=0.0 -> 0.0)" );
+	check( near( PhysiIO::compute_target_recognition( cfg, 0.9, 0.6 ), 0.6 ),
+	       "AND-min recognizes double-positive (A=0.9, B=0.6 -> 0.6)" );
+
+	cfg.dual_target_logic = "and_prod";
+	check( near( PhysiIO::compute_target_recognition( cfg, 0.9, 0.0 ), 0.0 ),
+	       "AND-prod spares single-positive bystander (A=0.9, B=0.0 -> 0.0)" );
+	check( near( PhysiIO::compute_target_recognition( cfg, 0.8, 0.5 ), 0.4 ),
+	       "AND-prod computes 0.8 * 0.5 = 0.4" );
+
+	// 3. BiTE drug-gated bridging
+	cfg.bite_enabled = false;
+	check( near( PhysiIO::compute_bite_bridging( cfg, 0.0 ), 1.0 ),
+	       "BiTE bridging returns 1.0 when disabled" );
+	cfg.bite_enabled = true;
+	cfg.bite_half_max = 0.5;
+	cfg.bite_hill_coefficient = 2.0;
+	check( near( PhysiIO::compute_bite_bridging( cfg, 0.0 ), 0.0 ),
+	       "BiTE bridging is strictly 0.0 when drug concentration = 0" );
+	check( near( PhysiIO::compute_bite_bridging( cfg, 0.5 ), 0.5 ),
+	       "BiTE bridging equals 0.5 at concentration = K" );
+	check( PhysiIO::compute_bite_bridging( cfg, 2.5 ) > 0.95,
+	       "BiTE bridging saturates (> 0.95) at high concentration" );
+
+	// 4. Effector potency floor
+	cfg.car_t_kill_rate_floor = 0.15;
+	check( near( PhysiIO::compute_effector_potency( cfg, 0.0 ), 1.0 ),
+	       "Potency is 1.0 at exhaustion = 0" );
+	check( near( PhysiIO::compute_effector_potency( cfg, 0.5 ), 0.5 ),
+	       "Potency is 0.5 at exhaustion = 0.5" );
+	check( near( PhysiIO::compute_effector_potency( cfg, 1.0 ), 0.15 ),
+	       "Potency clamps to car_t_kill_rate_floor at exhaustion = 1.0" );
+
+	// 5. Checkpoint PD-L1 + anti-PD-1 Hill inhibition
+	cfg.checkpoint_enabled = false;
+	check( near( PhysiIO::compute_effective_pd_l1( cfg, 0.9, 0.0 ), 0.0 ),
+	       "Effective PD-L1 is 0.0 when checkpoint_enabled = false" );
+	cfg.checkpoint_enabled = true;
+	cfg.anti_pd1_half_max = 0.5;
+	cfg.anti_pd1_hill_coefficient = 2.0;
+	check( near( PhysiIO::compute_effective_pd_l1( cfg, 0.8, 0.0 ), 0.8 ),
+	       "Effective PD-L1 equals raw pd_l1 when anti-PD-1 = 0" );
+	check( near( PhysiIO::compute_effective_pd_l1( cfg, 0.8, 0.5 ), 0.4 ),
+	       "Effective PD-L1 is halved at anti-PD-1 = IC50" );
+	check( PhysiIO::compute_effective_pd_l1( cfg, 0.8, 3.0 ) < 0.05,
+	       "Effective PD-L1 is strongly blocked (< 0.05) at high anti-PD-1" );
+
+	if( g_failures == 0 )
+	{
+		std::cout << "\nALL C++ UNIT TESTS PASSED" << std::endl;
+		return 0;
+	}
+	std::cerr << "\n" << g_failures << " C++ UNIT TEST(S) FAILED" << std::endl;
+	return 1;
+}

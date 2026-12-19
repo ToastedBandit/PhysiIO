@@ -1,6 +1,8 @@
-# PhysiIO (`v0.2.1`)
+# PhysiIO (`v0.3`)
 
-A reusable, library-first **immuno-oncology user project and template** for [PhysiCell](https://github.com/MathCancer/PhysiCell), implementing **CAR-T functional exhaustion**, **antigen-driven clonal expansion**, **tumor antigen escape**, **dual-target (`OR`-gate) tandem CAR-T**, **PD-1/PD-L1 checkpoint blockade**, and **`IFN-gamma` / `IL-2` cytokine feedback**.
+[![PhysiIO CI](https://github.com/ToastedBandit/PhysiIO/actions/workflows/ci.yml/badge.svg)](https://github.com/ToastedBandit/PhysiIO/actions/workflows/ci.yml)
+
+A reusable, library-first **immuno-oncology user project and template** for [PhysiCell](https://github.com/MathCancer/PhysiCell), implementing **CAR-T functional exhaustion**, **antigen-driven clonal expansion**, **tumor antigen escape**, **dual-target (`OR` / `AND`-gate) CAR-T**, **BiTE (bispecific T-cell engager) bridging**, **PD-1/PD-L1 checkpoint blockade**, **`IFN-gamma` / `IL-2` cytokine feedback**, and **3D tumor-spheroid infiltration**.
 
 Built with **zero core-engine edits** (`core/`, `BioFVM/`, and the root `Makefile` remain untouched), `PhysiIO` drops cleanly into `user_projects/` via `make load PROJ=PhysiIO` and is architected around **per-pair `(target, effector)` binding** under `namespace PhysiIO` so a single simulation can register multiple distinct effector/target pairs.
 
@@ -38,9 +40,9 @@ PhysiIO::initialize_effector_cell( pCarTCell );
 
 ---
 
-## Biological Scope (`v0.2`)
+## Biological Scope (`v0.3`)
 
-All v0.2 modules are controlled by clean boolean toggles in `<user_parameters>`, so single-antigen behavior works out of the box.
+All v0.2/v0.3 modules are controlled by clean boolean toggles in `<user_parameters>`, so single-antigen behavior works out of the box.
 
 ### 1. Tumor Population (Antigen Heterogeneity, Threshold Recognition & Escape)
 - **Custom variables:** `antigen_level` (Antigen A), `antigen_b_level` (Antigen B), and `pd_l1_level` $\in [0.0, 1.0]$.
@@ -50,11 +52,13 @@ $$
 f(A) = \frac{A^n}{K^n + A^n} \quad (\text{with } f(0) = 0)
 $$
 
-- **Dual-Target / Tandem CAR-T (`dual_target_enabled`):** Combines Antigen A and Antigen B via an `OR` gate (`or_max` or `or_prob`), so tumor cells must downregulate *both* antigens independently on division to escape:
+- **Dual-Target Logic (`dual_target_enabled`):** Supports both **`OR` gates** (`or_max`, `or_prob`) for tandem CAR-T escape resistance and **`AND` gates** (`and_min`, `and_prod`) to spare single-positive healthy bystander cells:
 
 $$
-f_{\text{OR}}(A, B) = \max\big(f(A), f(B)\big) \quad \text{or} \quad 1 - \big(1 - f(A)\big)\big(1 - f(B)\big)
+f_{\text{OR}}(A, B) = \max\big(f(A), f(B)\big), \qquad f_{\text{AND}}(A, B) = \min\big(f(A), f(B)\big)
 $$
+
+- **BiTE Drug-Gated Bridging (`bite_enabled`):** Optional diffusing `bite` substrate (or `bite_global_concentration`) gates target recognition by a Hill dose-response curve $g([\text{BiTE}]) = \frac{[\text{BiTE}]^n}{K^n + [\text{BiTE}]^n}$ (with $g(0) = 0$), allowing modeling of bispecific T-cell engagers.
 
 - **Heritable antigen escape:** Via `cell_division_function`, daughter cells inherit both `antigen_level` and `antigen_b_level` with independent per-division downregulation probabilities and steps.
 
@@ -94,18 +98,22 @@ PhysiIO/
 │       ├── v0.2_summary.png                        # 3-panel v0.2 summary figure
 │       └── physi_io_demo.gif                       # 2D spatial demo animation (< 500 KB)
 ├── config/
-│   ├── PhysiCell_settings.xml                      # Fast 12-hour Accelerated Verification Regime (CI/tests)
-│   └── PhysiCell_settings_physiological.xml        # 5-day physiological myeloma / CAR-T preset
+│   ├── PhysiCell_settings.xml                      # Fast 12-hour Accelerated Verification Regime (10 min saves)
+│   ├── PhysiCell_settings_physiological.xml        # 5-day physiological myeloma / CAR-T preset (60 min saves)
+│   └── PhysiCell_settings_3D_spheroid.xml          # 3D tumor-spheroid rim-to-core infiltration preset
 ├── custom_modules/
 │   ├── physi_io.h                                  # Public C++11 library API (namespace PhysiIO)
 │   ├── physi_io.cpp                                # Per-pair immunotherapy mechanics implementation
 │   ├── custom.h                                    # Thin PhysiCell project header
-│   └── custom.cpp                                  # Thin scene wrapper delegating to PhysiIO
+│   └── custom.cpp                                  # Thin 2D/3D scene wrapper delegating to PhysiIO
 ├── scripts/
 │   ├── plot_results.py                             # Reproduces docs/assets/v0.2_summary.png
+│   ├── plot_physiological.py                       # Reproduces docs/assets/v0.2_physiological.png
 │   └── make_demo_gif.py                            # Reproduces docs/assets/physi_io_demo.gif
 ├── tests/
-│   └── verify_physi_io.py                          # Stdlib-only 7-test verification suite (incl. 4-thread OpenMP)
+│   ├── test_physi_io_unit.cpp                      # Standalone C++11 unit tests for kinetic functions
+│   └── verify_physi_io.py                          # Stdlib-only end-to-end verification suite (incl. 4-thread & 3D)
+├── .github/workflows/ci.yml                        # GitHub Actions CI (compile, unit tests, verification suite)
 ├── main.cpp                                        # Standard PhysiCell entrypoint (make load compatible)
 └── Makefile                                        # Builds custom.o + physi_io.o
 ```
@@ -125,18 +133,24 @@ From the root `PhysiCell/` directory:
 make load PROJ=PhysiIO
 make -j4
 
-# Fast 12-hour verification regime (~1.5 s):
+# Fast 12-hour verification regime (~2 s, 10 min saves):
 ./project
 
 # Multi-day physiological myeloma / CAR-T preset (5 days, 4 OpenMP threads):
 ./project ./config/PhysiCell_settings_physiological.xml
+
+# 3D tumor-spheroid rim-to-core infiltration benchmark (4 OpenMP threads):
+./project ./config/PhysiCell_settings_3D_spheroid.xml
 ```
 
-### 3. Run the 7-Test Verification Suite & Regenerate Visuals
+### 3. Run Unit Tests & Verification Suite
 ```bash
+# C++11 unit tests
+g++ -std=c++11 -O2 -fopenmp -I. user_projects/PhysiIO/tests/test_physi_io_unit.cpp \
+  physi_io.o BioFVM_*.o PhysiCell_*.o pugixml.o -o test_physi_io_unit && ./test_physi_io_unit
+
+# End-to-end simulation verification suite
 python3 user_projects/PhysiIO/tests/verify_physi_io.py
-python3 user_projects/PhysiIO/scripts/plot_results.py
-python3 user_projects/PhysiIO/scripts/make_demo_gif.py
 ```
 
 ### 4. Clean Up Parent PhysiCell Repo (Optional)
@@ -160,7 +174,10 @@ make reset && make data-cleanup
 | `use_hill_antigen_recognition` | `true` | `true` | Toggle Hill threshold $A^n/(K^n+A^n)$ vs linear $A$ |
 | `antigen_hill_half_max` / `coeff` | `0.35` / `3.0` | `0.35` / `3.0` | Hill recognition threshold $K$ and steepness $n$ |
 | `dual_target_enabled` | `false` | `false` | Enable tandem CAR-T (`OR` gate on Antigen A & B) |
-| `dual_target_logic` | `or_max` | `or_max` | Tandem gate: `or_max` or `or_prob` |
+| `dual_target_logic` | `or_max` | `or_max` | Logic gate: `or_max`, `or_prob`, `and_min`, or `and_prod` |
+| `bite_enabled` | `false` | `false` | Require BiTE drug concentration to bridge effector to target |
+| `bite_half_max` / `coeff` | `0.5` / `2.0` | `0.5` / `2.0` | BiTE Hill bridging IC50 and steepness |
+| `bite_global_concentration` | `0.0` | `0.0` | Global BiTE floor (combined with local `bite` substrate) |
 | `tumor_antigen_b_mean` / `std` | `0.55` / `0.30` | `0.65` / `0.25` | Initial Antigen B (e.g., GPRC5D) distribution |
 | `checkpoint_enabled` | `false` | `true` | Enable tumor PD-L1 penalty & anti-PD-1 blockade |
 | `tumor_pd_l1_mean` | `0.20` | `0.25` | Baseline tumor `pd_l1_level` |
@@ -180,29 +197,27 @@ make reset && make data-cleanup
 
 ---
 
-## Automated Verification Suite (`tests/verify_physi_io.py`)
+## Automated Verification Suite (`tests/verify_physi_io.py` & `tests/test_physi_io_unit.cpp`)
 
-All 7 tests run deterministically (`seed = 42`) with zero third-party Python dependencies:
+The C++11 unit tests and end-to-end simulation verification suite run automatically in GitHub Actions CI (`seed = 42`, zero third-party Python dependencies):
 
-| Test | Status | v0.2.1 Metrics |
+| Test | Status | v0.3 Metrics |
 | --- | --- | --- |
 | **1. Antigen escape (1 thread)** | **PASS** | Live tumor: `120 -> 15`; mean `antigen_level`: `0.5218 -> 0.0000` (`delta = -0.5218`) |
 | **2. CAR-T exhaustion & clonal expansion** | **PASS** | Kills: `112`; CAR-T count: `40 -> 92` (`2.30x` vs control `42`); exhaustion: `0.0000 -> 0.3136 (mid) -> 0.2511`; `effective_attack_rate`: `-25.1%` |
 | **3. Antigen-negative control** | **PASS** | `antigen_level = 0.0000`; live tumor: `120 -> 266`; kills: `0`; exhaustion: `0.0000` |
-| **4. OpenMP smoke test (`4 threads`)** | **PASS** | Zero crashes/NaNs/out-of-range states; tumor `120 -> 20`; kills `111`; exhaustion `0.2547` |
+| **4. OpenMP smoke test (`4 threads`)** | **PASS** | Zero crashes/NaNs/out-of-range states; tumor `120 -> 39`; kills `117`; exhaustion `0.2667` |
 | **5. Dual-target OR-gate escape resistance** | **PASS** | Single-target (AgA-low): `203` tumor (`44` kills) vs Tandem OR-gate: `0` tumor (`121` kills) |
 | **6. Checkpoint blockade (anti-PD-1) rescue** | **PASS** | Untreated PD-L1-high: `15` tumor, exhaustion `0.9775` vs `+ anti-PD-1`: `0` tumor, exhaustion `0.3176` |
 | **7. Cytokine feedback (`IFN-gamma` + `IL-2`)** | **PASS** | Feedback OFF: `pd_l1 = 0.1500`, CAR-T `50` vs Feedback ON: `pd_l1 = 0.3000` (peak `0.3331`), CAR-T `64` |
+| **8. AND-gate bystander sparing** | **PASS** | Single-positive (`A=0.9, B=0.0`): `268` tumor (`0` kills) vs Double-positive (`A=0.9, B=0.9`): `0` tumor (`115` kills) |
+| **9. BiTE drug-gated bridging** | **PASS** | `BiTE = 0.0`: `293` tumor (`0` kills) vs `BiTE = 2.0`: `0` tumor (`121` kills) |
+| **10. 3D tumor-spheroid infiltration (`4 threads`)** | **PASS** | Zero NaNs; `max |z| = 103.8 um`; mean CAR-T radius `98.8 -> 66.6 um`; tumor `100 -> 15` (`96` kills) |
 
 ---
 
-## Roadmap (`v0.3`)
-- 3D tumor-spheroid infiltration benchmarks.
-- Optional `AND`-gate logic and bispecific T-cell engager (BiTE) bridging mechanics.
-- Standalone C++ unit tests and API refinements from community feedback.
-
 ## Development Note
-Built with AI coding assistance and verified end-to-end with the included 7-test simulation suite.
+Built with AI coding assistance and verified end-to-end with the included testing suite.
 
 ## License
 `PhysiIO` is released under the [BSD 3-Clause License](LICENSE), matching PhysiCell's own license.

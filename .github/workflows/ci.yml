@@ -1,0 +1,42 @@
+name: PhysiIO CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout PhysiCell (development)
+        uses: actions/checkout@v4
+        with:
+          repository: MathCancer/PhysiCell
+          ref: development
+          path: PhysiCell
+
+      - name: Checkout PhysiIO into PhysiCell/user_projects/PhysiIO
+        uses: actions/checkout@v4
+        with:
+          path: PhysiCell/user_projects/PhysiIO
+
+      - name: Compile PhysiIO (strict warning check)
+        working-directory: PhysiCell
+        run: |
+          make load PROJ=PhysiIO
+          make -j$(nproc)
+          g++ -Wall -Wextra -Werror -std=c++11 -fopenmp -fsyntax-only ./custom_modules/physi_io.cpp ./custom_modules/custom.cpp
+
+      - name: Run C++11 unit tests
+        working-directory: PhysiCell
+        run: |
+          g++ -std=c++11 -O2 -fopenmp -I. user_projects/PhysiIO/tests/test_physi_io_unit.cpp \
+            physi_io.o BioFVM_*.o PhysiCell_*.o pugixml.o -o test_physi_io_unit
+          ./test_physi_io_unit
+
+      - name: Run 10-test end-to-end verification suite
+        working-directory: PhysiCell
+        run: python3 user_projects/PhysiIO/tests/verify_physi_io.py

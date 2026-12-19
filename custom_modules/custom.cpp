@@ -53,14 +53,31 @@ void setup_tissue( void )
 	double car_t_inner = parameters.doubles( "car_t_ring_inner_radius" );
 	double car_t_outer = parameters.doubles( "car_t_ring_outer_radius" );
 
+	const bool is_2d = default_microenvironment_options.simulate_2D;
+
 	if( pTargetDef != NULL )
 	{
 		std::cout << "Placing " << n_tumor << " " << pTargetDef->name << " cells..." << std::endl;
 		for( int n = 0; n < n_tumor; n++ )
 		{
-			double r = tumor_radius * std::sqrt( UniformRandom() );
-			double theta = two_pi * UniformRandom();
-			std::vector<double> pos = { r * std::cos( theta ), r * std::sin( theta ), 0.0 };
+			std::vector<double> pos = { 0.0, 0.0, 0.0 };
+			if( is_2d )
+			{
+				double r = tumor_radius * std::sqrt( UniformRandom() );
+				double theta = two_pi * UniformRandom();
+				pos[0] = r * std::cos( theta );
+				pos[1] = r * std::sin( theta );
+			}
+			else
+			{
+				double r = tumor_radius * std::cbrt( UniformRandom() );
+				double theta = two_pi * UniformRandom();
+				double cos_phi = 2.0 * UniformRandom() - 1.0;
+				double sin_phi = std::sqrt( std::max( 0.0, 1.0 - cos_phi * cos_phi ) );
+				pos[0] = r * sin_phi * std::cos( theta );
+				pos[1] = r * sin_phi * std::sin( theta );
+				pos[2] = r * cos_phi;
+			}
 
 			Cell* pC = create_cell( *pTargetDef );
 			pC->assign_position( pos );
@@ -73,11 +90,28 @@ void setup_tissue( void )
 		std::cout << "Placing " << n_car_t << " " << pEffectorDef->name << " cells..." << std::endl;
 		double r_in_sq = car_t_inner * car_t_inner;
 		double r_out_sq = car_t_outer * car_t_outer;
+		double r_in_cb = r_in_sq * car_t_inner;
+		double r_out_cb = r_out_sq * car_t_outer;
 		for( int n = 0; n < n_car_t; n++ )
 		{
-			double r = std::sqrt( r_in_sq + UniformRandom() * ( r_out_sq - r_in_sq ) );
-			double theta = two_pi * UniformRandom();
-			std::vector<double> pos = { r * std::cos( theta ), r * std::sin( theta ), 0.0 };
+			std::vector<double> pos = { 0.0, 0.0, 0.0 };
+			if( is_2d )
+			{
+				double r = std::sqrt( r_in_sq + UniformRandom() * ( r_out_sq - r_in_sq ) );
+				double theta = two_pi * UniformRandom();
+				pos[0] = r * std::cos( theta );
+				pos[1] = r * std::sin( theta );
+			}
+			else
+			{
+				double r = std::cbrt( r_in_cb + UniformRandom() * ( r_out_cb - r_in_cb ) );
+				double theta = two_pi * UniformRandom();
+				double cos_phi = 2.0 * UniformRandom() - 1.0;
+				double sin_phi = std::sqrt( std::max( 0.0, 1.0 - cos_phi * cos_phi ) );
+				pos[0] = r * sin_phi * std::cos( theta );
+				pos[1] = r * sin_phi * std::sin( theta );
+				pos[2] = r * cos_phi;
+			}
 
 			Cell* pC = create_cell( *pEffectorDef );
 			pC->assign_position( pos );

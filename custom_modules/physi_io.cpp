@@ -20,6 +20,7 @@ struct PairBinding
 	int idx_ifn_gamma;
 	int idx_il2;
 	int idx_anti_pd1;
+	int idx_bite;
 
 	PairBinding()
 		: target_def_index( -1 )
@@ -29,6 +30,7 @@ struct PairBinding
 		, idx_ifn_gamma( -1 )
 		, idx_il2( -1 )
 		, idx_anti_pd1( -1 )
+		, idx_bite( -1 )
 	{
 	}
 };
@@ -228,9 +230,16 @@ void sync_target_immunogenicities( PhysiCell::Cell* pCell, double antigen_a, dou
 		if( b.effector_def_index >= 0 &&
 		    b.effector_def_index < (int) pCell->phenotype.cell_interactions.immunogenicities.size() )
 		{
-			// Antigen recognition is applied strictly once here (synapse/attack-initiation gate)
-			pCell->phenotype.cell_interactions.immunogenicities[b.effector_def_index] =
-				compute_target_recognition( b.cfg, antigen_a, antigen_b );
+			// Antigen recognition (and optional BiTE drug bridging) applied strictly once
+			// at the synapse/attack-initiation gate.
+			double recog = compute_target_recognition( b.cfg, antigen_a, antigen_b );
+			if( b.cfg.bite_enabled )
+			{
+				double local_bite = sample_local_density( pCell, b.idx_bite );
+				double bite_conc = std::max( local_bite, b.cfg.bite_global_concentration );
+				recog *= compute_bite_bridging( b.cfg, bite_conc );
+			}
+			pCell->phenotype.cell_interactions.immunogenicities[b.effector_def_index] = recog;
 		}
 	}
 }
@@ -280,6 +289,11 @@ PairConfig::PairConfig()
 	, pd_l1_decay_rate( 0.0005 )
 	, il2_proliferation_boost( 0.002 )
 	, il2_half_max( 0.25 )
+	, bite_enabled( false )
+	, bite_substrate_name( "bite" )
+	, bite_half_max( 0.5 )
+	, bite_hill_coefficient( 2.0 )
+	, bite_global_concentration( 0.0 )
 	, car_t_base_attack_rate( 0.25 )
 	, car_t_base_damage_rate( 1.0 )
 	, tumor_damage_kill_threshold( 5.0 )
@@ -361,6 +375,13 @@ PairConfig load_config_from_parameters( void )
 	cfg.il2_proliferation_boost = std::max( 0.0, get_double_param( "il2_proliferation_boost", cfg.il2_proliferation_boost ) );
 	cfg.il2_half_max = std::max( 1e-6, get_double_param( "il2_half_max", cfg.il2_half_max ) );
 
+	// v0.3: Bispecific T-cell Engager (BiTE) bridging
+	cfg.bite_enabled = get_bool_param( "bite_enabled", cfg.bite_enabled );
+	cfg.bite_substrate_name = get_string_param( "bite_substrate_name", cfg.bite_substrate_name );
+	cfg.bite_half_max = std::max( 1e-6, get_double_param( "bite_half_max", cfg.bite_half_max ) );
+	cfg.bite_hill_coefficient = std::max( 1e-3, get_double_param( "bite_hill_coefficient", cfg.bite_hill_coefficient ) );
+	cfg.bite_global_concentration = std::max( 0.0, get_double_param( "bite_global_concentration", cfg.bite_global_concentration ) );
+
 	// CAR-T attack, exhaustion, and clonal expansion
 	cfg.car_t_base_attack_rate = std::max( 0.0, get_double_param( "car_t_base_attack_rate", cfg.car_t_base_attack_rate ) );
 	cfg.car_t_base_damage_rate = std::max( 0.0, get_double_param( "car_t_base_damage_rate", cfg.car_t_base_damage_rate ) );
@@ -404,8 +425,28 @@ double compute_target_recognition( const PairConfig& cfg, double antigen_a, doub
 	{
 		return clamp_unit( 1.0 - ( 1.0 - f_a ) * ( 1.0 - f_b ) );
 	}
+	if( cfg.dual_target_logic == "and_min" )
+	{
+		return std::min( f_a, f_b );
+	}
+	if( cfg.dual_target_logic == "and_prod" )
+	{
+		return clamp_unit( f_a * f_b );
+	}
 	// Default: "or_max"
 	return std::max( f_a, f_b );
+}
+
+double compute_bite_bridging( const PairConfig& cfg, double bite_conc )
+{
+	if( !cfg.bite_enabled )
+	{ return 1.0; }
+	double c = std::max( 0.0, bite_conc );
+	if( c <= 0.0 )
+	{ return 0.0; }
+	double cn = std::pow( c, cfg.bite_hill_coefficient );
+	double kn = std::pow( std::max( 1e-6, cfg.bite_half_max ), cfg.bite_hill_coefficient );
+	return cn / ( kn + cn );
 }
 
 double compute_effector_potency( const PairConfig& cfg, double exhaustion )
@@ -496,6 +537,7 @@ bool register_pair( int target_def_index, int effector_def_index, const PairConf
 	binding.idx_ifn_gamma = BioFVM::microenvironment.find_density_index( binding.cfg.ifn_gamma_substrate_name );
 	binding.idx_il2 = BioFVM::microenvironment.find_density_index( binding.cfg.il2_substrate_name );
 	binding.idx_anti_pd1 = BioFVM::microenvironment.find_density_index( binding.cfg.anti_pd1_substrate_name );
+	binding.idx_bite = BioFVM::microenvironment.find_density_index( binding.cfg.bite_substrate_name );
 
 	// Replace existing binding for same pair if already registered
 	bool replaced = false;
@@ -774,6 +816,12 @@ void effector_custom_rule( PhysiCell::Cell* pCell, PhysiCell::Phenotype& phenoty
 		double a_val = (idx_a != -1) ? pTarget->custom_data[idx_a] : 1.0;
 		double b_val = (idx_b != -1) ? pTarget->custom_data[idx_b] : 0.0;
 		double target_recognition = compute_target_recognition( cfg, a_val, b_val );
+		if( cfg.bite_enabled )
+		{
+			double local_bite = sample_local_density( pTarget, pB->idx_bite );
+			double bite_conc = std::max( local_bite, cfg.bite_global_concentration );
+			target_recognition *= compute_bite_bridging( cfg, bite_conc );
+		}
 
 		// v0.2: Checkpoint blockade (PD-1 / PD-L1 + anti-PD-1 Hill inhibition)
 		double eff_pd_l1 = 0.0;
