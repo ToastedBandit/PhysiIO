@@ -2,6 +2,9 @@
 
 All notable changes to `PhysiIO` are documented in this file.
 
+## v0.7
+- Added **parallel 2D parameter sweep & therapeutic phase-diagram CLI** (`scripts/sweep_phase_diagram.py`, stdlib-only `ProcessPoolExecutor`) supporting arbitrary `<user_parameters>` sweep axes, optional `.csv` export, and dual-heatmap rendering (`docs/assets/phase_diagram.png`).
+
 ## v0.6
 - Added **fractionated / repeat CAR-T re-infusion** (`car_t_reinfusion_time_min`, `car_t_reinfusion_count`, `infuse_effector_wave`, `step_scheduled_reinfusions`) supporting both 2D annulus and 3D spherical-shell second waves with automatic deduplication across multi-pair bindings.
 - Added unit tests and end-to-end relapse-rescue verification showing a second CAR-T wave eradicating tumors that relapse under PD-L1 + AICD attrition.

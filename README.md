@@ -1,4 +1,4 @@
-# PhysiIO (`v0.6`)
+# PhysiIO (`v0.7`)
 
 [![PhysiIO CI](https://github.com/ToastedBandit/PhysiIO/actions/workflows/ci.yml/badge.svg)](https://github.com/ToastedBandit/PhysiIO/actions/workflows/ci.yml)
 
@@ -102,6 +102,7 @@ PhysiIO/
 │   └── assets/
 │       ├── summary.png                             # 4-panel summary figure
 │       ├── physiological.png                       # 5-day physiological debulking, AICD & relapse figure
+│       ├── phase_diagram.png                       # 2D therapeutic phase diagram (CAR-T dose x anti-PD-1)
 │       └── physi_io_demo.gif                       # 2D spatial demo animation (< 1 MB)
 ├── config/
 │   ├── PhysiCell_settings.xml                      # Fast 12-hour Accelerated Verification Regime (10 min saves)
@@ -116,6 +117,7 @@ PhysiIO/
 ├── scripts/
 │   ├── plot_results.py                             # Reproduces docs/assets/summary.png
 │   ├── plot_physiological.py                       # Reproduces docs/assets/physiological.png
+│   ├── sweep_phase_diagram.py                      # Parallel 2D parameter sweep & phase-diagram heatmap CLI
 │   └── make_demo_gif.py                            # Reproduces docs/assets/physi_io_demo.gif
 ├── tests/
 │   ├── test_physi_io_unit.cpp                      # Standalone C++11 unit tests for kinetic functions
@@ -163,7 +165,19 @@ g++ -std=c++11 -O2 -fopenmp -I. user_projects/PhysiIO/tests/test_physi_io_unit.c
 python3 user_projects/PhysiIO/tests/verify_physi_io.py
 ```
 
-### 4. Clean Up Parent PhysiCell Repo (Optional)
+### 4. Run a Parallel 2D Parameter Sweep & Phase Diagram
+Sweep any pair of `<user_parameters>` across parallel CPU workers to map clearance-vs-relapse phase boundaries and optionally export a tidy `.csv`:
+```bash
+python3 user_projects/PhysiIO/scripts/sweep_phase_diagram.py \
+  --x-param anti_pd1_global_concentration --x-values 0.0,0.25,0.5,1.0,2.0,4.0 \
+  --y-param number_of_car_t_cells --y-values 10,20,30,45,60 \
+  --out-csv phase_sweep.csv
+```
+
+![PhysiIO therapeutic phase diagram: final tumor count and CAR-T exhaustion across CAR-T dose and anti-PD-1 concentration](docs/assets/phase_diagram.png)
+*2D therapeutic phase diagram (30 runs in ~13 s across 6 workers) against PD-L1-high tumors with AICD enabled: anti-PD-1 shifts intermediate CAR-T doses (20 - 30 cells) across the clearance boundary while preserving effector fitness.*
+
+### 5. Clean Up Parent PhysiCell Repo (Optional)
 ```bash
 make reset && make data-cleanup
 ```
