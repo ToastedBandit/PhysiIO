@@ -79,6 +79,20 @@ struct PairConfig
 	double car_t_aicd_rate;
 	double car_t_aicd_half_max;
 
+	// v0.5: Solid-tumor TME suppression (TGF-beta immune exclusion + anti-TGF-beta blockade)
+	bool tme_suppression_enabled;
+	std::string tgf_beta_substrate_name;
+	std::string anti_tgf_beta_substrate_name;
+	double tumor_tgf_beta_secretion_rate;
+	double tgf_beta_half_max;
+	double tgf_beta_hill_coefficient;
+	double tgf_beta_motility_suppression;
+	double tgf_beta_potency_suppression;
+	double car_t_tme_speed_floor;
+	double anti_tgf_beta_half_max;
+	double anti_tgf_beta_hill_coefficient;
+	double anti_tgf_beta_global_concentration;
+
 	// CAR-T attack and exhaustion kinetics
 	double car_t_base_attack_rate;
 	double car_t_base_damage_rate;
@@ -137,6 +151,7 @@ double compute_effector_potency( const PairConfig& cfg, double exhaustion );
 double compute_effective_pd_l1( const PairConfig& cfg, double pd_l1_level, double anti_pd1_conc );
 double compute_aicd_rate( const PairConfig& cfg, double exhaustion );
 bool is_in_dose_window( double current_time, double start_min, double end_min );
+double compute_tme_suppression( const PairConfig& cfg, double tgf_beta_conc, double anti_tgf_beta_conc );
 
 // PhysiCell cell hooks
 void target_phenotype_function( PhysiCell::Cell* pCell, PhysiCell::Phenotype& phenotype, double dt );

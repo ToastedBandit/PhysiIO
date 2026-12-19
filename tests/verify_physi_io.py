@@ -541,6 +541,29 @@ def main():
             substrate_ic_overrides={"anti_pd1": 3.0},
         )
 
+        print("Running Scenario M (3D TGF-beta TME immune exclusion vs anti-TGF-beta rescue)...")
+        tme_common = {
+            "tme_suppression_enabled": True,
+            "tumor_tgf_beta_secretion_rate": 10.0,
+            "tgf_beta_half_max": 0.10,
+            "tgf_beta_motility_suppression": 0.85,
+            "tgf_beta_potency_suppression": 0.75,
+        }
+        _, tme_excl_series, tme_excluded = run_simulation(
+            physicell_root,
+            spheroid_xml,
+            overrides={**tme_common, "anti_tgf_beta_global_concentration": 0.0},
+            work_dir=tmp_path / "tme_excluded",
+            omp_threads=4,
+        )
+        _, tme_resc_series, tme_rescued = run_simulation(
+            physicell_root,
+            spheroid_xml,
+            overrides={**tme_common, "anti_tgf_beta_global_concentration": 3.0},
+            work_dir=tmp_path / "tme_rescued",
+            omp_threads=4,
+        )
+
     # --- Test 1: Antigen escape ---
     antigen_drop = base_init["mean_tumor_antigen"] - base_final["mean_tumor_antigen"]
     t1_pass = (
@@ -770,6 +793,23 @@ def main():
     print(
         f"\n[{'PASS' if t14_pass else 'FAIL'}] Test 14 (XML & PhysiCell Studio schema check across all presets):\n"
         + ("  All XML presets valid (user_parameters, Dirichlet_options, advanced_chemotaxis, custom_data alignment)" if t14_pass else "  Errors: " + "; ".join(xml_errors))
+    )
+
+    # --- Test 15: 3D TGF-beta TME immune exclusion & anti-TGF-beta rescue ---
+    early_excl_r = tme_excl_series[1]["mean_car_t_radius"] if len(tme_excl_series) > 1 else tme_excluded["mean_car_t_radius"]
+    early_resc_r = tme_resc_series[1]["mean_car_t_radius"] if len(tme_resc_series) > 1 else tme_rescued["mean_car_t_radius"]
+    t15_pass = (
+        early_resc_r < early_excl_r - 5.0
+        and tme_rescued["live_tumor_count"] < tme_excluded["live_tumor_count"]
+        and tme_rescued["total_car_t_kills"] > tme_excluded["total_car_t_kills"]
+    )
+    all_passed = all_passed and t15_pass
+    print(
+        f"\n[{'PASS' if t15_pass else 'FAIL'}] Test 15 (3D TGF-beta TME exclusion & anti-TGF-beta rescue):\n"
+        f"  TGF-beta TME (untreated): early CAR-T radius (t=60m) = {early_excl_r:.1f} um, "
+        f"final tumor = {tme_excluded['live_tumor_count']}, kills = {int(round(tme_excluded['total_car_t_kills']))}\n"
+        f"  + anti-TGF-beta blockade: early CAR-T radius (t=60m) = {early_resc_r:.1f} um, "
+        f"final tumor = {tme_rescued['live_tumor_count']}, kills = {int(round(tme_rescued['total_car_t_kills']))}"
     )
 
     print(f"\nOverall: {'ALL TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")

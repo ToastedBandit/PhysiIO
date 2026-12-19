@@ -21,6 +21,8 @@ struct PairBinding
 	int idx_il2;
 	int idx_anti_pd1;
 	int idx_bite;
+	int idx_tgf_beta;
+	int idx_anti_tgf_beta;
 
 	PairBinding()
 		: target_def_index( -1 )
@@ -31,6 +33,8 @@ struct PairBinding
 		, idx_il2( -1 )
 		, idx_anti_pd1( -1 )
 		, idx_bite( -1 )
+		, idx_tgf_beta( -1 )
+		, idx_anti_tgf_beta( -1 )
 	{
 	}
 };
@@ -190,6 +194,20 @@ const PairBinding* find_cytokine_binding_for_target( int target_type_id )
 	return NULL;
 }
 
+const PairBinding* find_tme_binding_for_target( int target_type_id )
+{
+	for( size_t i = 0; i < g_bindings.size(); i++ )
+	{
+		if( g_bindings[i].target_type_id == target_type_id &&
+		    g_bindings[i].cfg.tme_suppression_enabled &&
+		    g_bindings[i].idx_tgf_beta >= 0 )
+		{
+			return &g_bindings[i];
+		}
+	}
+	return NULL;
+}
+
 double min_kill_threshold_for_target( int target_type_id, double fallback )
 {
 	bool found = false;
@@ -302,6 +320,18 @@ PairConfig::PairConfig()
 	, bite_dose_end_min( -1.0 )
 	, car_t_aicd_rate( 0.0 )
 	, car_t_aicd_half_max( 0.60 )
+	, tme_suppression_enabled( false )
+	, tgf_beta_substrate_name( "tgf_beta" )
+	, anti_tgf_beta_substrate_name( "anti_tgf_beta" )
+	, tumor_tgf_beta_secretion_rate( 5.0 )
+	, tgf_beta_half_max( 0.20 )
+	, tgf_beta_hill_coefficient( 2.0 )
+	, tgf_beta_motility_suppression( 0.85 )
+	, tgf_beta_potency_suppression( 0.70 )
+	, car_t_tme_speed_floor( 0.15 )
+	, anti_tgf_beta_half_max( 0.50 )
+	, anti_tgf_beta_hill_coefficient( 2.0 )
+	, anti_tgf_beta_global_concentration( 0.0 )
 	, car_t_base_attack_rate( 0.25 )
 	, car_t_base_damage_rate( 1.0 )
 	, tumor_damage_kill_threshold( 5.0 )
@@ -397,6 +427,20 @@ PairConfig load_config_from_parameters( void )
 	// v0.4: Exhaustion-induced CAR-T attrition (AICD)
 	cfg.car_t_aicd_rate = std::max( 0.0, get_double_param( "car_t_aicd_rate", cfg.car_t_aicd_rate ) );
 	cfg.car_t_aicd_half_max = std::max( 1e-6, get_double_param( "car_t_aicd_half_max", cfg.car_t_aicd_half_max ) );
+
+	// v0.5: Solid-tumor TME suppression (TGF-beta immune exclusion + anti-TGF-beta blockade)
+	cfg.tme_suppression_enabled = get_bool_param( "tme_suppression_enabled", cfg.tme_suppression_enabled );
+	cfg.tgf_beta_substrate_name = get_string_param( "tgf_beta_substrate_name", cfg.tgf_beta_substrate_name );
+	cfg.anti_tgf_beta_substrate_name = get_string_param( "anti_tgf_beta_substrate_name", cfg.anti_tgf_beta_substrate_name );
+	cfg.tumor_tgf_beta_secretion_rate = std::max( 0.0, get_double_param( "tumor_tgf_beta_secretion_rate", cfg.tumor_tgf_beta_secretion_rate ) );
+	cfg.tgf_beta_half_max = std::max( 1e-6, get_double_param( "tgf_beta_half_max", cfg.tgf_beta_half_max ) );
+	cfg.tgf_beta_hill_coefficient = std::max( 1e-3, get_double_param( "tgf_beta_hill_coefficient", cfg.tgf_beta_hill_coefficient ) );
+	cfg.tgf_beta_motility_suppression = clamp_unit( get_double_param( "tgf_beta_motility_suppression", cfg.tgf_beta_motility_suppression ) );
+	cfg.tgf_beta_potency_suppression = clamp_unit( get_double_param( "tgf_beta_potency_suppression", cfg.tgf_beta_potency_suppression ) );
+	cfg.car_t_tme_speed_floor = clamp_unit( get_double_param( "car_t_tme_speed_floor", cfg.car_t_tme_speed_floor ) );
+	cfg.anti_tgf_beta_half_max = std::max( 1e-6, get_double_param( "anti_tgf_beta_half_max", cfg.anti_tgf_beta_half_max ) );
+	cfg.anti_tgf_beta_hill_coefficient = std::max( 1e-3, get_double_param( "anti_tgf_beta_hill_coefficient", cfg.anti_tgf_beta_hill_coefficient ) );
+	cfg.anti_tgf_beta_global_concentration = std::max( 0.0, get_double_param( "anti_tgf_beta_global_concentration", cfg.anti_tgf_beta_global_concentration ) );
 
 	// CAR-T attack, exhaustion, and clonal expansion
 	cfg.car_t_base_attack_rate = std::max( 0.0, get_double_param( "car_t_base_attack_rate", cfg.car_t_base_attack_rate ) );
@@ -507,6 +551,24 @@ bool is_in_dose_window( double current_time, double start_min, double end_min )
 	return true;
 }
 
+double compute_tme_suppression( const PairConfig& cfg, double tgf_beta_conc, double anti_tgf_beta_conc )
+{
+	if( !cfg.tme_suppression_enabled )
+	{ return 0.0; }
+	double c = std::max( 0.0, tgf_beta_conc );
+	if( c <= 0.0 )
+	{ return 0.0; }
+	double block = std::max( 0.0, anti_tgf_beta_conc );
+	if( block > 0.0 )
+	{
+		double b_ratio = std::pow( block / std::max( 1e-6, cfg.anti_tgf_beta_half_max ), cfg.anti_tgf_beta_hill_coefficient );
+		c *= 1.0 / ( 1.0 + b_ratio );
+	}
+	double cn = std::pow( c, cfg.tgf_beta_hill_coefficient );
+	double kn = std::pow( std::max( 1e-6, cfg.tgf_beta_half_max ), cfg.tgf_beta_hill_coefficient );
+	return clamp_unit( cn / ( kn + cn ) );
+}
+
 void clear_pairs( void )
 {
 	g_bindings.clear();
@@ -575,6 +637,8 @@ bool register_pair( int target_def_index, int effector_def_index, const PairConf
 	binding.idx_il2 = BioFVM::microenvironment.find_density_index( binding.cfg.il2_substrate_name );
 	binding.idx_anti_pd1 = BioFVM::microenvironment.find_density_index( binding.cfg.anti_pd1_substrate_name );
 	binding.idx_bite = BioFVM::microenvironment.find_density_index( binding.cfg.bite_substrate_name );
+	binding.idx_tgf_beta = BioFVM::microenvironment.find_density_index( binding.cfg.tgf_beta_substrate_name );
+	binding.idx_anti_tgf_beta = BioFVM::microenvironment.find_density_index( binding.cfg.anti_tgf_beta_substrate_name );
 
 	// Replace existing binding for same pair if already registered
 	bool replaced = false;
@@ -687,6 +751,13 @@ void initialize_target_cell( PhysiCell::Cell* pCell )
 
 	// Sync immunogenicities[effector_def_index] for EVERY registered effector pair targeting this type
 	sync_target_immunogenicities( pCell, antigen_a, antigen_b );
+
+	// v0.5: Enable tumor TGF-beta secretion if any bound pair enables TME suppression
+	const PairBinding* pTme = find_tme_binding_for_target( pCell->type );
+	if( pTme != NULL && pTme->idx_tgf_beta < (int) pCell->phenotype.secretion.secretion_rates.size() )
+	{
+		pCell->phenotype.secretion.secretion_rates[pTme->idx_tgf_beta] = pTme->cfg.tumor_tgf_beta_secretion_rate;
+	}
 }
 
 void initialize_effector_cell( PhysiCell::Cell* pCell )
@@ -767,6 +838,13 @@ void target_phenotype_function( PhysiCell::Cell* pCell, PhysiCell::Phenotype& ph
 		pCell->custom_data[idx_pdl1] = clamp_unit( pd_l1 + d_pdl1 );
 	}
 
+	// v0.5: Keep tumor TGF-beta secretion active when TME suppression is enabled
+	const PairBinding* pTme = find_tme_binding_for_target( pCell->type );
+	if( pTme != NULL && pTme->idx_tgf_beta < (int) phenotype.secretion.secretion_rates.size() )
+	{
+		phenotype.secretion.secretion_rates[pTme->idx_tgf_beta] = pTme->cfg.tumor_tgf_beta_secretion_rate;
+	}
+
 	// Fallback lethal-damage check using the minimum threshold across all bound pairs
 	double kill_threshold = min_kill_threshold_for_target( pCell->type, g_default_config.tumor_damage_kill_threshold );
 	if( phenotype.cell_integrity.damage >= kill_threshold )
@@ -845,6 +923,24 @@ void effector_custom_rule( PhysiCell::Cell* pCell, PhysiCell::Phenotype& phenoty
 	double activation = (idx_act != -1) ? clamp_unit( pCell->custom_data[idx_act] ) : 0.0;
 	PhysiCell::Cell* pTarget = phenotype.cell_interactions.pAttackTarget;
 
+	// v0.5: Sample local TGF-beta TME suppression (shared across motility & killing)
+	double tme_supp = 0.0;
+	if( pDefaultB->cfg.tme_suppression_enabled && pDefaultB->idx_tgf_beta >= 0 )
+	{
+		double local_tgfb = sample_local_density( pCell, pDefaultB->idx_tgf_beta );
+		double local_anti_tgfb = sample_local_density( pCell, pDefaultB->idx_anti_tgf_beta );
+		double anti_tgfb_conc = std::max( local_anti_tgfb, pDefaultB->cfg.anti_tgf_beta_global_concentration );
+		tme_supp = compute_tme_suppression( pDefaultB->cfg, local_tgfb, anti_tgfb_conc );
+
+		PhysiCell::Cell_Definition* pEffCD = PhysiCell::cell_definitions_by_index[pDefaultB->effector_def_index];
+		if( pEffCD != NULL )
+		{
+			double speed_scale = std::max( pDefaultB->cfg.car_t_tme_speed_floor,
+				1.0 - pDefaultB->cfg.tgf_beta_motility_suppression * tme_supp );
+			phenotype.motility.migration_speed = pEffCD->phenotype.motility.migration_speed * speed_scale;
+		}
+	}
+
 	if( pTarget != NULL )
 	{
 		const PairBinding* pB = find_binding( pTarget->type, pCell->type );
@@ -880,8 +976,9 @@ void effector_custom_rule( PhysiCell::Cell* pCell, PhysiCell::Phenotype& phenoty
 
 		double pd_l1_exh_factor = 1.0 + cfg.pd_l1_exhaustion_multiplier * eff_pd_l1;
 		double pd_l1_potency_factor = std::max( 0.0, 1.0 - cfg.pd_l1_potency_suppression * eff_pd_l1 );
+		double tme_potency_factor = std::max( 0.0, 1.0 - cfg.tgf_beta_potency_suppression * tme_supp );
 
-		double potency = compute_effector_potency( cfg, exhaustion ) * pd_l1_potency_factor;
+		double potency = compute_effector_potency( cfg, exhaustion ) * pd_l1_potency_factor * tme_potency_factor;
 		phenotype.cell_interactions.attack_damage_rate =
 			( target_recognition > 0.0 ) ? ( cfg.car_t_base_damage_rate * potency ) : 0.0;
 
@@ -960,8 +1057,9 @@ void effector_custom_rule( PhysiCell::Cell* pCell, PhysiCell::Phenotype& phenoty
 		if( g_bindings[i].effector_type_id == pCell->type )
 		{
 			int tidx = g_bindings[i].target_def_index;
+			double tme_scale = std::max( 0.0, 1.0 - g_bindings[i].cfg.tgf_beta_potency_suppression * tme_supp );
 			double eff_attack = g_bindings[i].cfg.car_t_base_attack_rate *
-				compute_effector_potency( g_bindings[i].cfg, exhaustion );
+				compute_effector_potency( g_bindings[i].cfg, exhaustion ) * tme_scale;
 			if( tidx >= 0 && tidx < (int) phenotype.cell_interactions.attack_rates.size() )
 			{
 				phenotype.cell_interactions.attack_rates[tidx] = eff_attack;
@@ -971,8 +1069,9 @@ void effector_custom_rule( PhysiCell::Cell* pCell, PhysiCell::Phenotype& phenoty
 
 	if( idx_eff != -1 )
 	{
+		double tme_scale = std::max( 0.0, 1.0 - pDefaultB->cfg.tgf_beta_potency_suppression * tme_supp );
 		pCell->custom_data[idx_eff] = pDefaultB->cfg.car_t_base_attack_rate *
-			compute_effector_potency( pDefaultB->cfg, exhaustion );
+			compute_effector_potency( pDefaultB->cfg, exhaustion ) * tme_scale;
 	}
 }
 
@@ -993,6 +1092,14 @@ void effector_phenotype_function( PhysiCell::Cell* pCell, PhysiCell::Phenotype& 
 
 	double exhaustion = clamp_unit( pCell->custom_data[idx_exh] );
 	double prolif_scale = std::max( 0.0, 1.0 - exhaustion );
+	if( cfg.tme_suppression_enabled && pB->idx_tgf_beta >= 0 )
+	{
+		double local_tgfb = sample_local_density( pCell, pB->idx_tgf_beta );
+		double local_anti_tgfb = sample_local_density( pCell, pB->idx_anti_tgf_beta );
+		double anti_tgfb_conc = std::max( local_anti_tgfb, cfg.anti_tgf_beta_global_concentration );
+		double tme_supp = compute_tme_suppression( cfg, local_tgfb, anti_tgfb_conc );
+		prolif_scale *= std::max( 0.0, 1.0 - cfg.tgf_beta_potency_suppression * tme_supp );
+	}
 
 	double raw_rate = cfg.car_t_base_proliferation_rate;
 	if( cfg.car_t_antigen_expansion_enabled )

@@ -141,6 +141,24 @@ int main()
 	check( PhysiIO::pair_count() == 0 && PhysiIO::find_pair_config( 0, 1 ) == NULL,
 	       "clear_pairs() resets registry to empty" );
 
+	// 9. Solid-tumor TGF-beta TME suppression & anti-TGF-beta blockade
+	cfg.tme_suppression_enabled = false;
+	check( near( PhysiIO::compute_tme_suppression( cfg, 1.0, 0.0 ), 0.0 ),
+	       "TME suppression is 0.0 when disabled" );
+	cfg.tme_suppression_enabled = true;
+	cfg.tgf_beta_half_max = 0.2;
+	cfg.tgf_beta_hill_coefficient = 2.0;
+	cfg.anti_tgf_beta_half_max = 0.5;
+	cfg.anti_tgf_beta_hill_coefficient = 2.0;
+	check( near( PhysiIO::compute_tme_suppression( cfg, 0.0, 0.0 ), 0.0 ),
+	       "TME suppression is 0.0 when TGF-beta = 0" );
+	check( near( PhysiIO::compute_tme_suppression( cfg, 0.2, 0.0 ), 0.5 ),
+	       "TME suppression equals 0.5 at TGF-beta = K" );
+	check( PhysiIO::compute_tme_suppression( cfg, 0.8, 0.0 ) > 0.9,
+	       "TME suppression saturates (> 0.9) at high TGF-beta" );
+	check( PhysiIO::compute_tme_suppression( cfg, 0.8, 3.0 ) < 0.05,
+	       "Anti-TGF-beta strongly blocks TME suppression (< 0.05)" );
+
 	if( g_failures == 0 )
 	{
 		std::cout << "\nALL C++ UNIT TESTS PASSED" << std::endl;

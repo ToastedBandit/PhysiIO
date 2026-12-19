@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to `PhysiIO` are documented in this file.
+
+## v0.5
+- Added **solid-tumor TGF-beta TME immune exclusion & blockade** (`tme_suppression_enabled`): tumor-secreted `tgf_beta` suppresses CAR-T migration speed (down to `car_t_tme_speed_floor`), cytotoxic potency, and proliferation via a Hill suppression curve, with optional `anti_tgf_beta` rescue.
+- Added diffusing `tgf_beta` substrate and TME parameters across all PhysiCell Studio-compatible XML presets.
+- Added unit tests and 3D spheroid TGF-beta exclusion / anti-TGF-beta rescue verification.
+
+## v0.4
+- Added **3-cell-type multi-pair bystander sparing preset** (`config/PhysiCell_settings_bystander.xml`) demonstrating on-target/off-tumor toxicity vs. selective `AND`-gate killing (`tumor_cell` [A+, B+] + `healthy_bystander` [A+, B-] + `car_t_cell`).
+- Added **exhaustion-induced CAR-T attrition (AICD)** (`car_t_aicd_rate`, `car_t_aicd_half_max`) for realistic multi-day effector contraction.
+- Added **timed drug dosing windows** (`anti_pd1_dose_start_min`/`end_min`, `bite_dose_start_min`/`end_min`).
+- Added BioFVM diffusing `anti_pd1` substrate sampling verification and automated PhysiCell Studio XML schema validation across all presets.
+- Refreshed `docs/assets/summary.png` (4-panel) and `docs/assets/physiological.png` (5-day run with AICD).
+
+## v0.3
+- Added **`AND`-gate recognition logic** (`and_min`, `and_prod`) for single-positive bystander sparing.
+- Added **BiTE drug-gated bridging** (`bite_enabled`, Hill dose-response gating on local/global `bite`).
+- Added **3D tumor-spheroid infiltration preset** (`config/PhysiCell_settings_3D_spheroid.xml`) and 3D spherical tissue placement in `custom.cpp`.
+- Added standalone C++11 unit tests (`tests/test_physi_io_unit.cpp`) and GitHub Actions CI (`.github/workflows/ci.yml`).
+
+## v0.2 / v0.2.1
+- Renamed project to **`PhysiIO`** (`custom_modules/physi_io.{h,cpp}`, `namespace PhysiIO`) and refactored to a **per-pair `(target, effector)` binding registry**.
+- Added **dual-target (`OR`-gate) tandem CAR-T**, **PD-1/PD-L1 checkpoint blockade + anti-PD-1**, and **`IFN-gamma` / `IL-2` cytokine feedback**.
+- Added 5-day physiological myeloma/CAR-T preset (`config/PhysiCell_settings_physiological.xml`), PhysiCell Studio XML compatibility blocks, 2D spatial demo GIF, and BSD 3-Clause license.
+- Increased default save resolution to `10 min` (12 h) and `60 min` (5 d) based on community feedback.
+
+## v0.1 / v0.1.1
+- Initial library-first prototype of CAR-T functional exhaustion, antigen-driven clonal expansion, Hill-function antigen recognition, and heritable tumor antigen escape.
+- Resolved `antigen_level` double-scaling (enforcing single-scaled recognition at attack initiation) and OpenMP kill-crediting race condition (`#pragma omp critical(physi_io_kill)`).

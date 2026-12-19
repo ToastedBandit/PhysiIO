@@ -1,4 +1,4 @@
-# PhysiIO Architecture & Integration Guide (`v0.4`)
+# PhysiIO Architecture & Integration Guide (`v0.5`)
 
 This document describes how `PhysiIO` integrates with PhysiCell's update loop as a reusable user project and template, how per-pair `(target, effector)` binding works, and how OpenMP thread safety and MultiCellDS alignment are enforced.
 
@@ -18,7 +18,7 @@ This document describes how `PhysiIO` integrates with PhysiCell's update loop as
 
 ## 2. Execution Order & Single-Scaled Recognition
 
-1. **Diffusion (`dt_diffusion = 0.01 min`):** BioFVM updates `chemokine`, `ifn_gamma`, `il2`, `anti_pd1` (and optional `bite`).
+1. **Diffusion (`dt_diffusion = 0.01 min`):** BioFVM updates `chemokine`, `ifn_gamma`, `il2`, `anti_pd1`, `tgf_beta` (and optional `bite` / `anti_tgf_beta`).
 2. **Phenotype (`dt_phenotype = 6.0 min`):**
    - `target_phenotype_function`: computes `compute_target_recognition(cfg, A, B)` (linear or Hill; single-target, `or_max`, `or_prob`, `and_min`, or `and_prod`), multiplies by `compute_bite_bridging` if `bite_enabled`, writes `immunogenicities`, applies optional `ifn_gamma`-driven PD-L1 adaptive upregulation, and runs a fallback lethal-damage check.
    - `effector_phenotype_function`: computes `(base + activation_boost * activation + il2_boost * hill(il2)) * (1 - exhaustion)` for `cycle.data.transition_rate(0, 0)`, and adds exhaustion-driven AICD apoptosis `compute_aicd_rate(cfg, exhaustion)` when `car_t_aicd_rate > 0`.
@@ -26,7 +26,8 @@ This document describes how `PhysiIO` integrates with PhysiCell's update loop as
 3. **Mechanics (`dt_mechanics = 0.1 min`):**
    - `effector_custom_rule` runs before `standard_cell_cell_interactions`:
      - Computes effective PD-L1 (`pd_l1 / (1 + (anti_pd1 / IC50)^n)`, combining local BioFVM `anti_pd1` with the timed `anti_pd1_global_concentration` window).
-     - Scales `attack_damage_rate` by effector potency and PD-L1 suppression (no second antigen multiplication), updates sustained-attack exhaustion/activation, toggles `ifn_gamma` / `il2` secretion, and credits lethal kills atomically inside `#pragma omp critical(physi_io_kill)`.
+     - Samples local `tgf_beta` (and optional `anti_tgf_beta`) via `compute_tme_suppression`, scaling `phenotype.motility.migration_speed` down toward `car_t_tme_speed_floor` and suppressing cytotoxic potency/proliferation.
+     - Scales `attack_damage_rate` by effector potency, PD-L1 suppression, and TME suppression (no second antigen multiplication), updates sustained-attack exhaustion/activation, toggles `ifn_gamma` / `il2` secretion, and credits lethal kills atomically inside `#pragma omp critical(physi_io_kill)`.
    - `standard_cell_cell_interactions` runs next, evaluating attack initiation (`attack_rate * immunogenicity * dt`), delivering damage via `Cell::attack_cell`, and calling `end_attack` when a target dies.
 
 ---
