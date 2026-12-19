@@ -1,10 +1,4 @@
 <PhysiCell_settings version="devel-version">
-    <!--
-        PhysiIO v0.2 — Physiological-Timescale Preset (5-day Multiple Myeloma / CAR-T Regime)
-        Usage (from PhysiCell root after `make load PROJ=PhysiIO && make`):
-            ./project ./config/PhysiCell_settings_physiological.xml
-    -->
-
     <domain>
         <x_min>-350</x_min>
         <x_max>350</x_max>
@@ -17,9 +11,7 @@
         <dz>20</dz>
         <use_2D>true</use_2D>
     </domain>
-
     <overall>
-        <!-- 5 days (7200 min) -->
         <max_time units="min">7200</max_time>
         <time_units>min</time_units>
         <space_units>micron</space_units>
@@ -27,11 +19,9 @@
         <dt_mechanics units="min">0.1</dt_mechanics>
         <dt_phenotype units="min">6</dt_phenotype>
     </overall>
-
     <parallel>
         <omp_num_threads>4</omp_num_threads>
     </parallel>
-
     <save>
         <folder>output_physiological</folder>
         <full_data>
@@ -52,14 +42,12 @@
             <enable>false</enable>
         </legacy_data>
     </save>
-
     <options>
         <legacy_random_points_on_sphere_in_divide>false</legacy_random_points_on_sphere_in_divide>
         <virtual_wall_at_domain_edge>true</virtual_wall_at_domain_edge>
         <disable_automated_spring_adhesions>false</disable_automated_spring_adhesions>
         <random_seed>42</random_seed>
     </options>
-
     <microenvironment_setup>
         <variable name="chemokine" units="dimensionless" ID="0">
             <physical_parameter_set>
@@ -136,12 +124,10 @@
             </dirichlet_nodes>
         </options>
     </microenvironment_setup>
-
     <cell_definitions>
         <cell_definition name="tumor_cell" ID="0">
             <phenotype>
                 <cycle code="5" name="live">
-                    <!-- ~41 hour physiological myeloma doubling time -->
                     <phase_transition_rates units="1/min">
                         <rate start_index="0" end_index="0" fixed_duration="false">0.00028</rate>
                     </phase_transition_rates>
@@ -295,7 +281,6 @@
                 <activation conserved="false" units="dimensionless" description="CAR-T antigen-engagement activation in [0, 1]">0.0</activation>
             </custom_data>
         </cell_definition>
-
         <cell_definition name="car_t_cell" ID="1">
             <phenotype>
                 <cycle code="5" name="live">
@@ -453,14 +438,12 @@
             </custom_data>
         </cell_definition>
     </cell_definitions>
-
     <initial_conditions>
         <cell_positions type="csv" enabled="false">
             <folder>./config</folder>
             <filename>cells.csv</filename>
         </cell_positions>
     </initial_conditions>
-
     <cell_rules>
         <rulesets>
             <ruleset protocol="CBHG" version="3.0" format="csv" enabled="false">
@@ -470,16 +453,12 @@
         </rulesets>
         <settings />
     </cell_rules>
-
     <user_parameters>
-        <!-- Scene initialization (Physiological 5-day Myeloma / CAR-T Regime) -->
         <number_of_tumor_cells type="int" units="none" description="Initial number of myeloma tumor cells">200</number_of_tumor_cells>
         <number_of_car_t_cells type="int" units="none" description="Initial number of CAR-T cells">40</number_of_car_t_cells>
         <tumor_radius type="double" units="micron" description="Initial tumor disk radius">150.0</tumor_radius>
         <car_t_ring_inner_radius type="double" units="micron" description="Inner radius for initial CAR-T infiltration">120.0</car_t_ring_inner_radius>
         <car_t_ring_outer_radius type="double" units="micron" description="Outer radius for initial CAR-T infiltration">220.0</car_t_ring_outer_radius>
-
-        <!-- Primary Antigen (BCMA) -->
         <tumor_antigen_mean type="double" units="dimensionless" description="Mean initial BCMA antigen density">0.65</tumor_antigen_mean>
         <tumor_antigen_std type="double" units="dimensionless" description="Std dev of initial BCMA antigen density">0.25</tumor_antigen_std>
         <tumor_antigen_min type="double" units="dimensionless" description="Minimum clamped initial BCMA density">0.0</tumor_antigen_min>
@@ -489,8 +468,6 @@
         <use_hill_antigen_recognition type="bool" units="none" description="Use Hill recognition threshold">true</use_hill_antigen_recognition>
         <antigen_hill_half_max type="double" units="dimensionless" description="Half-maximal BCMA density K">0.35</antigen_hill_half_max>
         <antigen_hill_coefficient type="double" units="dimensionless" description="Hill steepness coefficient n">3.0</antigen_hill_coefficient>
-
-        <!-- Dual-Target Tandem CAR-T (BCMA OR GPRC5D) -->
         <dual_target_enabled type="bool" units="none" description="Toggle dual-target tandem CAR-T">false</dual_target_enabled>
         <dual_target_logic type="string" units="none" description="Tandem recognition gate: or_max or or_prob">or_max</dual_target_logic>
         <tumor_antigen_b_mean type="double" units="dimensionless" description="Mean initial GPRC5D antigen density">0.65</tumor_antigen_b_mean>
@@ -501,8 +478,6 @@
         <antigen_b_downregulation_step type="double" units="dimensionless" description="GPRC5D drop per downregulation event">0.25</antigen_b_downregulation_step>
         <antigen_b_hill_half_max type="double" units="dimensionless" description="Half-maximal GPRC5D density K">0.35</antigen_b_hill_half_max>
         <antigen_b_hill_coefficient type="double" units="dimensionless" description="Hill steepness coefficient n">3.0</antigen_b_hill_coefficient>
-
-        <!-- Checkpoint Blockade (PD-1 / PD-L1 + Anti-PD-1) -->
         <checkpoint_enabled type="bool" units="none" description="Enable PD-1/PD-L1 checkpoint axis">true</checkpoint_enabled>
         <tumor_pd_l1_mean type="double" units="dimensionless" description="Baseline mean tumor PD-L1">0.25</tumor_pd_l1_mean>
         <tumor_pd_l1_std type="double" units="dimensionless" description="Std dev of baseline tumor PD-L1">0.10</tumor_pd_l1_std>
@@ -512,9 +487,7 @@
         <pd_l1_potency_suppression type="double" units="dimensionless" description="Potency suppression at PD-L1=1">0.50</pd_l1_potency_suppression>
         <anti_pd1_half_max type="double" units="dimensionless" description="Anti-PD-1 Hill IC50">0.5</anti_pd1_half_max>
         <anti_pd1_hill_coefficient type="double" units="dimensionless" description="Anti-PD-1 Hill coefficient">2.0</anti_pd1_hill_coefficient>
-        <anti_pd1_global_concentration type="double" units="dimensionless" description="Set > 0 (e.g., 2.0) to simulate systemic anti-PD-1 therapy">0.0</anti_pd1_global_concentration>
-
-        <!-- Cytokine Feedback (IFN-gamma adaptive PD-L1 + IL-2 expansion) -->
+        <anti_pd1_global_concentration type="double" units="dimensionless" description="Set &gt; 0 (e.g., 2.0) to simulate systemic anti-PD-1 therapy">0.0</anti_pd1_global_concentration>
         <cytokine_feedback_enabled type="bool" units="none" description="Enable IFN-gamma / IL-2 feedback">true</cytokine_feedback_enabled>
         <car_t_ifn_gamma_secretion_rate type="double" units="1/min" description="IFN-gamma secretion by attacking CAR-T">3.0</car_t_ifn_gamma_secretion_rate>
         <car_t_il2_secretion_rate type="double" units="1/min" description="IL-2 secretion by attacking CAR-T">2.0</car_t_il2_secretion_rate>
@@ -523,14 +496,10 @@
         <pd_l1_decay_rate type="double" units="1/min" description="PD-L1 relaxation rate">0.0002</pd_l1_decay_rate>
         <il2_proliferation_boost type="double" units="1/min" description="IL-2 CAR-T proliferation boost">0.0005</il2_proliferation_boost>
         <il2_half_max type="double" units="dimensionless" description="Half-maximal IL-2 concentration">0.25</il2_half_max>
-
-        <!-- PhysiIO v0.3: Bispecific T-cell Engager (BiTE) drug-gated bridging -->
         <bite_enabled type="bool" units="none" description="Require BiTE drug concentration to bridge effector to target">false</bite_enabled>
         <bite_half_max type="double" units="dimensionless" description="Half-maximal BiTE concentration for Hill bridging">0.5</bite_half_max>
         <bite_hill_coefficient type="double" units="dimensionless" description="Hill steepness for BiTE bridging">2.0</bite_hill_coefficient>
         <bite_global_concentration type="double" units="dimensionless" description="Uniform BiTE drug concentration floor (combined with local substrate)">0.0</bite_global_concentration>
-
-        <!-- Physiological CAR-T Killing, Exhaustion & Clonal Expansion -->
         <car_t_base_attack_rate type="double" units="1/min" description="Baseline attack initiation rate">0.08</car_t_base_attack_rate>
         <car_t_base_damage_rate type="double" units="1/min" description="Baseline cytotoxic damage rate">0.25</car_t_base_damage_rate>
         <tumor_damage_kill_threshold type="double" units="dimensionless" description="Lethal cumulative damage threshold (~40 min synapse)">10.0</tumor_damage_kill_threshold>
@@ -544,5 +513,11 @@
         <car_t_activation_per_kill type="double" units="dimensionless" description="Activation per kill">0.35</car_t_activation_per_kill>
         <car_t_activation_per_attack_min type="double" units="1/min" description="Activation per minute of engagement">0.01</car_t_activation_per_attack_min>
         <car_t_activation_decay_rate type="double" units="1/min" description="Activation decay while resting">0.0005</car_t_activation_decay_rate>
+        <anti_pd1_dose_start_min type="double" units="min" description="Start time for global anti-PD-1 dosing window">0.0</anti_pd1_dose_start_min>
+        <anti_pd1_dose_end_min type="double" units="min" description="End time for global anti-PD-1 dosing window (&lt; 0 means continuous)">-1.0</anti_pd1_dose_end_min>
+        <bite_dose_start_min type="double" units="min" description="Start time for global BiTE dosing window">0.0</bite_dose_start_min>
+        <bite_dose_end_min type="double" units="min" description="End time for global BiTE dosing window (&lt; 0 means continuous)">-1.0</bite_dose_end_min>
+        <car_t_aicd_rate type="double" units="1/min" description="Max exhaustion-induced CAR-T apoptosis rate (AICD)">0.0004</car_t_aicd_rate>
+        <car_t_aicd_half_max type="double" units="dimensionless" description="Exhaustion half-max K for CAR-T AICD">0.60</car_t_aicd_half_max>
     </user_parameters>
 </PhysiCell_settings>

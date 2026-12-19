@@ -1,5 +1,4 @@
 <PhysiCell_settings version="devel-version">
-
     <domain>
         <x_min>-150</x_min>
         <x_max>150</x_max>
@@ -12,7 +11,6 @@
         <dz>30</dz>
         <use_2D>false</use_2D>
     </domain>
-
     <overall>
         <max_time units="min">720</max_time>
         <time_units>min</time_units>
@@ -21,11 +19,9 @@
         <dt_mechanics units="min">0.1</dt_mechanics>
         <dt_phenotype units="min">6</dt_phenotype>
     </overall>
-
     <parallel>
         <omp_num_threads>4</omp_num_threads>
     </parallel>
-
     <save>
         <folder>output_3D_spheroid</folder>
         <full_data>
@@ -46,14 +42,12 @@
             <enable>false</enable>
         </legacy_data>
     </save>
-
     <options>
         <legacy_random_points_on_sphere_in_divide>false</legacy_random_points_on_sphere_in_divide>
         <virtual_wall_at_domain_edge>true</virtual_wall_at_domain_edge>
         <disable_automated_spring_adhesions>false</disable_automated_spring_adhesions>
         <random_seed>42</random_seed>
     </options>
-
     <microenvironment_setup>
         <variable name="chemokine" units="dimensionless" ID="0">
             <physical_parameter_set>
@@ -130,7 +124,6 @@
             </dirichlet_nodes>
         </options>
     </microenvironment_setup>
-
     <cell_definitions>
         <cell_definition name="tumor_cell" ID="0">
             <phenotype>
@@ -288,7 +281,6 @@
                 <activation conserved="false" units="dimensionless" description="CAR-T antigen-engagement activation in [0, 1]">0.0</activation>
             </custom_data>
         </cell_definition>
-
         <cell_definition name="car_t_cell" ID="1">
             <phenotype>
                 <cycle code="5" name="live">
@@ -446,14 +438,12 @@
             </custom_data>
         </cell_definition>
     </cell_definitions>
-
     <initial_conditions>
         <cell_positions type="csv" enabled="false">
             <folder>./config</folder>
             <filename>cells.csv</filename>
         </cell_positions>
     </initial_conditions>
-
     <cell_rules>
         <rulesets>
             <ruleset protocol="CBHG" version="3.0" format="csv" enabled="false">
@@ -463,16 +453,12 @@
         </rulesets>
         <settings />
     </cell_rules>
-
     <user_parameters>
-        
         <number_of_tumor_cells type="int" units="none" description="Initial number of tumor cells">100</number_of_tumor_cells>
         <number_of_car_t_cells type="int" units="none" description="Initial number of CAR-T cells">50</number_of_car_t_cells>
         <tumor_radius type="double" units="micron" description="Initial tumor disk radius">65.0</tumor_radius>
         <car_t_ring_inner_radius type="double" units="micron" description="Inner radius for initial CAR-T placement">75.0</car_t_ring_inner_radius>
         <car_t_ring_outer_radius type="double" units="micron" description="Outer radius for initial CAR-T placement">120.0</car_t_ring_outer_radius>
-
-        
         <tumor_antigen_mean type="double" units="dimensionless" description="Mean initial tumor antigen_level in [0, 1]">0.55</tumor_antigen_mean>
         <tumor_antigen_std type="double" units="dimensionless" description="Std dev of initial tumor antigen_level">0.30</tumor_antigen_std>
         <tumor_antigen_min type="double" units="dimensionless" description="Minimum clamped initial tumor antigen_level">0.0</tumor_antigen_min>
@@ -482,8 +468,6 @@
         <use_hill_antigen_recognition type="bool" units="none" description="Use Hill threshold A^n / (K^n + A^n) instead of linear antigen scaling">true</use_hill_antigen_recognition>
         <antigen_hill_half_max type="double" units="dimensionless" description="Half-maximal antigen A density K for Hill recognition">0.35</antigen_hill_half_max>
         <antigen_hill_coefficient type="double" units="dimensionless" description="Hill steepness coefficient n for antigen A recognition">3.0</antigen_hill_coefficient>
-
-        
         <dual_target_enabled type="bool" units="none" description="Enable dual-target tandem CAR-T recognition (Antigen A OR Antigen B)">false</dual_target_enabled>
         <dual_target_logic type="string" units="none" description="Tandem recognition gate: or_max or or_prob">or_max</dual_target_logic>
         <tumor_antigen_b_mean type="double" units="dimensionless" description="Mean initial tumor antigen_b_level in [0, 1]">0.55</tumor_antigen_b_mean>
@@ -494,8 +478,6 @@
         <antigen_b_downregulation_step type="double" units="dimensionless" description="Antigen B reduction step when downregulation occurs">0.25</antigen_b_downregulation_step>
         <antigen_b_hill_half_max type="double" units="dimensionless" description="Half-maximal antigen B density K for Hill recognition">0.35</antigen_b_hill_half_max>
         <antigen_b_hill_coefficient type="double" units="dimensionless" description="Hill steepness coefficient n for antigen B recognition">3.0</antigen_b_hill_coefficient>
-
-        
         <checkpoint_enabled type="bool" units="none" description="Enable tumor PD-L1 exhaustion/suppression and anti-PD-1 blockade">true</checkpoint_enabled>
         <tumor_pd_l1_mean type="double" units="dimensionless" description="Baseline mean tumor pd_l1_level in [0, 1]">0.20</tumor_pd_l1_mean>
         <tumor_pd_l1_std type="double" units="dimensionless" description="Std dev of initial tumor pd_l1_level">0.05</tumor_pd_l1_std>
@@ -506,8 +488,6 @@
         <anti_pd1_half_max type="double" units="dimensionless" description="Half-maximal anti-PD-1 concentration for Hill blockade of PD-L1">0.5</anti_pd1_half_max>
         <anti_pd1_hill_coefficient type="double" units="dimensionless" description="Hill steepness for anti-PD-1 blockade">2.0</anti_pd1_hill_coefficient>
         <anti_pd1_global_concentration type="double" units="dimensionless" description="Uniform anti-PD-1 concentration floor (combined with local substrate)">0.0</anti_pd1_global_concentration>
-
-        
         <cytokine_feedback_enabled type="bool" units="none" description="Enable CAR-T IFN-gamma / IL-2 secretion and feedback">true</cytokine_feedback_enabled>
         <car_t_ifn_gamma_secretion_rate type="double" units="1/min" description="IFN-gamma secretion rate by actively attacking CAR-T cells">5.0</car_t_ifn_gamma_secretion_rate>
         <car_t_il2_secretion_rate type="double" units="1/min" description="IL-2 secretion rate by actively attacking CAR-T cells">3.0</car_t_il2_secretion_rate>
@@ -516,14 +496,10 @@
         <pd_l1_decay_rate type="double" units="1/min" description="PD-L1 relaxation rate back toward baseline when IFN-gamma is absent">0.0005</pd_l1_decay_rate>
         <il2_proliferation_boost type="double" units="1/min" description="Additional CAR-T proliferation rate at saturating local IL-2">0.002</il2_proliferation_boost>
         <il2_half_max type="double" units="dimensionless" description="Half-maximal IL-2 concentration for proliferation boost">0.25</il2_half_max>
-
-        
         <bite_enabled type="bool" units="none" description="Require BiTE drug concentration to bridge effector to target">false</bite_enabled>
         <bite_half_max type="double" units="dimensionless" description="Half-maximal BiTE concentration for Hill bridging">0.5</bite_half_max>
         <bite_hill_coefficient type="double" units="dimensionless" description="Hill steepness for BiTE bridging">2.0</bite_hill_coefficient>
         <bite_global_concentration type="double" units="dimensionless" description="Uniform BiTE drug concentration floor (combined with local substrate)">0.0</bite_global_concentration>
-
-        
         <car_t_base_attack_rate type="double" units="1/min" description="Baseline CAR-T attack initiation rate at saturating antigen">0.25</car_t_base_attack_rate>
         <car_t_base_damage_rate type="double" units="1/min" description="Baseline CAR-T damage delivery rate once engaged">1.0</car_t_base_damage_rate>
         <tumor_damage_kill_threshold type="double" units="dimensionless" description="Cumulative damage required to trigger tumor apoptosis">5.0</tumor_damage_kill_threshold>
@@ -537,5 +513,11 @@
         <car_t_activation_per_kill type="double" units="dimensionless" description="Activation increment per completed tumor kill">0.45</car_t_activation_per_kill>
         <car_t_activation_per_attack_min type="double" units="1/min" description="Activation accumulation rate per minute of active attack">0.03</car_t_activation_per_attack_min>
         <car_t_activation_decay_rate type="double" units="1/min" description="Activation decay rate per minute while resting">0.002</car_t_activation_decay_rate>
+        <anti_pd1_dose_start_min type="double" units="min" description="Start time for global anti-PD-1 dosing window">0.0</anti_pd1_dose_start_min>
+        <anti_pd1_dose_end_min type="double" units="min" description="End time for global anti-PD-1 dosing window (&lt; 0 means continuous)">-1.0</anti_pd1_dose_end_min>
+        <bite_dose_start_min type="double" units="min" description="Start time for global BiTE dosing window">0.0</bite_dose_start_min>
+        <bite_dose_end_min type="double" units="min" description="End time for global BiTE dosing window (&lt; 0 means continuous)">-1.0</bite_dose_end_min>
+        <car_t_aicd_rate type="double" units="1/min" description="Max exhaustion-induced CAR-T apoptosis rate (AICD)">0.0</car_t_aicd_rate>
+        <car_t_aicd_half_max type="double" units="dimensionless" description="Exhaustion half-max K for CAR-T AICD">0.60</car_t_aicd_half_max>
     </user_parameters>
 </PhysiCell_settings>

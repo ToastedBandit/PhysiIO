@@ -1,8 +1,8 @@
-# PhysiIO (`v0.3`)
+# PhysiIO (`v0.4`)
 
 [![PhysiIO CI](https://github.com/ToastedBandit/PhysiIO/actions/workflows/ci.yml/badge.svg)](https://github.com/ToastedBandit/PhysiIO/actions/workflows/ci.yml)
 
-A reusable, library-first **immuno-oncology user project and template** for [PhysiCell](https://github.com/MathCancer/PhysiCell), implementing **CAR-T functional exhaustion**, **antigen-driven clonal expansion**, **tumor antigen escape**, **dual-target (`OR` / `AND`-gate) CAR-T**, **BiTE (bispecific T-cell engager) bridging**, **PD-1/PD-L1 checkpoint blockade**, **`IFN-gamma` / `IL-2` cytokine feedback**, and **3D tumor-spheroid infiltration**.
+A reusable, library-first **immuno-oncology user project and template** for [PhysiCell](https://github.com/MathCancer/PhysiCell), implementing **CAR-T functional exhaustion & AICD attrition**, **antigen-driven clonal expansion**, **tumor antigen escape**, **dual-target (`OR` / `AND`-gate) bystander sparing**, **timed BiTE & anti-PD-1 dosing**, **PD-1/PD-L1 checkpoint blockade**, **`IFN-gamma` / `IL-2` cytokine feedback**, and **3D tumor-spheroid infiltration**.
 
 Built with **zero core-engine edits** (`core/`, `BioFVM/`, and the root `Makefile` remain untouched), `PhysiIO` drops cleanly into `user_projects/` via `make load PROJ=PhysiIO` and is architected around **per-pair `(target, effector)` binding** under `namespace PhysiIO` so a single simulation can register multiple distinct effector/target pairs.
 
@@ -40,7 +40,7 @@ PhysiIO::initialize_effector_cell( pCarTCell );
 
 ---
 
-## Biological Scope (`v0.3`)
+## Biological Scope (`v0.4`)
 
 All v0.2/v0.3 modules are controlled by clean boolean toggles in `<user_parameters>`, so single-antigen behavior works out of the box.
 
@@ -83,6 +83,8 @@ $$
 r_{\text{prolif}} = \big(\text{base rate} + \text{activation boost} \cdot \text{activation} + \text{IL-2 boost} \cdot h(\text{IL-2})\big) \cdot (1.0 - \text{exhaustion})
 $$
 
+- **Exhaustion-induced CAR-T attrition (`car_t_aicd_rate`):** Heavily exhausted CAR-T cells undergo activation-induced cell death (AICD) via a Hill apoptosis term $r_{\text{AICD}} = r_{\text{max}} \cdot \frac{E^2}{K_{\text{AICD}}^2 + E^2}$, producing realistic multi-day effector contraction.
+- **Timed drug dosing windows:** Optional `anti_pd1_dose_start_min` / `end_min` and `bite_dose_start_min` / `end_min` parameters allow delayed checkpoint rescue or pulsed BiTE dosing (`end_min < 0` = continuous).
 - **OpenMP safety:** Lethal damage attribution (`pTarget->phenotype.death.dead == false` check + `pTarget->start_death(...)`) executes atomically inside `#pragma omp critical(physi_io_kill)` so concurrent attackers on different threads never race or double-count kills.
 
 ---
@@ -100,7 +102,8 @@ PhysiIO/
 ├── config/
 │   ├── PhysiCell_settings.xml                      # Fast 12-hour Accelerated Verification Regime (10 min saves)
 │   ├── PhysiCell_settings_physiological.xml        # 5-day physiological myeloma / CAR-T preset (60 min saves)
-│   └── PhysiCell_settings_3D_spheroid.xml          # 3D tumor-spheroid rim-to-core infiltration preset
+│   ├── PhysiCell_settings_3D_spheroid.xml          # 3D tumor-spheroid rim-to-core infiltration preset
+│   └── PhysiCell_settings_bystander.xml            # 3-cell-type multi-pair bystander sparing preset (A+B+ vs A+B-)
 ├── custom_modules/
 │   ├── physi_io.h                                  # Public C++11 library API (namespace PhysiIO)
 │   ├── physi_io.cpp                                # Per-pair immunotherapy mechanics implementation
@@ -141,6 +144,9 @@ make -j4
 
 # 3D tumor-spheroid rim-to-core infiltration benchmark (4 OpenMP threads):
 ./project ./config/PhysiCell_settings_3D_spheroid.xml
+
+# 3-cell-type multi-pair bystander sparing showcase (tumor + healthy bystander + CAR-T):
+./project ./config/PhysiCell_settings_bystander.xml
 ```
 
 ### 3. Run Unit Tests & Verification Suite
@@ -178,6 +184,9 @@ make reset && make data-cleanup
 | `bite_enabled` | `false` | `false` | Require BiTE drug concentration to bridge effector to target |
 | `bite_half_max` / `coeff` | `0.5` / `2.0` | `0.5` / `2.0` | BiTE Hill bridging IC50 and steepness |
 | `bite_global_concentration` | `0.0` | `0.0` | Global BiTE floor (combined with local `bite` substrate) |
+| `anti_pd1_dose_start_min` / `end_min` | `0.0` / `-1.0` | `0.0` / `-1.0` | Timed anti-PD-1 dosing window (`end < 0` = continuous) |
+| `bite_dose_start_min` / `end_min` | `0.0` / `-1.0` | `0.0` / `-1.0` | Timed BiTE dosing window (`end < 0` = continuous) |
+| `car_t_aicd_rate` / `half_max` | `0.0` / `0.60` | `0.0004` / `0.60` | Exhaustion-induced CAR-T apoptosis (AICD) rate & half-max |
 | `tumor_antigen_b_mean` / `std` | `0.55` / `0.30` | `0.65` / `0.25` | Initial Antigen B (e.g., GPRC5D) distribution |
 | `checkpoint_enabled` | `false` | `true` | Enable tumor PD-L1 penalty & anti-PD-1 blockade |
 | `tumor_pd_l1_mean` | `0.20` | `0.25` | Baseline tumor `pd_l1_level` |
@@ -201,18 +210,20 @@ make reset && make data-cleanup
 
 The C++11 unit tests and end-to-end simulation verification suite run automatically in GitHub Actions CI (`seed = 42`, zero third-party Python dependencies):
 
-| Test | Status | v0.3 Metrics |
+| Test | Status | v0.4 Metrics |
 | --- | --- | --- |
 | **1. Antigen escape (1 thread)** | **PASS** | Live tumor: `120 -> 15`; mean `antigen_level`: `0.5218 -> 0.0000` (`delta = -0.5218`) |
 | **2. CAR-T exhaustion & clonal expansion** | **PASS** | Kills: `112`; CAR-T count: `40 -> 92` (`2.30x` vs control `42`); exhaustion: `0.0000 -> 0.3136 (mid) -> 0.2511`; `effective_attack_rate`: `-25.1%` |
 | **3. Antigen-negative control** | **PASS** | `antigen_level = 0.0000`; live tumor: `120 -> 266`; kills: `0`; exhaustion: `0.0000` |
-| **4. OpenMP smoke test (`4 threads`)** | **PASS** | Zero crashes/NaNs/out-of-range states; tumor `120 -> 39`; kills `117`; exhaustion `0.2667` |
+| **4. OpenMP smoke test (`4 threads`)** | **PASS** | Zero crashes/NaNs/out-of-range states; tumor `120 -> 17`; kills `116`; exhaustion `0.2741` |
 | **5. Dual-target OR-gate escape resistance** | **PASS** | Single-target (AgA-low): `203` tumor (`44` kills) vs Tandem OR-gate: `0` tumor (`121` kills) |
 | **6. Checkpoint blockade (anti-PD-1) rescue** | **PASS** | Untreated PD-L1-high: `15` tumor, exhaustion `0.9775` vs `+ anti-PD-1`: `0` tumor, exhaustion `0.3176` |
 | **7. Cytokine feedback (`IFN-gamma` + `IL-2`)** | **PASS** | Feedback OFF: `pd_l1 = 0.1500`, CAR-T `50` vs Feedback ON: `pd_l1 = 0.3000` (peak `0.3331`), CAR-T `64` |
 | **8. AND-gate bystander sparing** | **PASS** | Single-positive (`A=0.9, B=0.0`): `268` tumor (`0` kills) vs Double-positive (`A=0.9, B=0.9`): `0` tumor (`115` kills) |
 | **9. BiTE drug-gated bridging** | **PASS** | `BiTE = 0.0`: `293` tumor (`0` kills) vs `BiTE = 2.0`: `0` tumor (`121` kills) |
-| **10. 3D tumor-spheroid infiltration (`4 threads`)** | **PASS** | Zero NaNs; `max |z| = 103.8 um`; mean CAR-T radius `98.8 -> 66.6 um`; tumor `100 -> 15` (`96` kills) |
+| **10. 3D tumor-spheroid infiltration (`4 threads`)** | **PASS** | Zero NaNs; `max |z| = 103.8 um`; mean CAR-T radius `98.8 -> 38.4 um`; tumor `100 -> 27` (`95` kills) |
+| **11. Multi-pair 3-cell-type bystander sparing** | **PASS** | Single-target: bystander `60 -> 3` (off-tumor toxicity) vs AND-gate: tumor `0`, bystander `60 -> 65` |
+| **12. CAR-T AICD attrition & timed BiTE dosing** | **PASS** | AICD contraction: CAR-T `45 -> 4`; delayed BiTE (`start=360`): `0` kills at `t=360`, `207` kills at `t=720` |
 
 ---
 

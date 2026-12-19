@@ -109,6 +109,29 @@ int main()
 	check( PhysiIO::compute_effective_pd_l1( cfg, 0.8, 3.0 ) < 0.05,
 	       "Effective PD-L1 is strongly blocked (< 0.05) at high anti-PD-1" );
 
+	// 6. Exhaustion-induced CAR-T AICD attrition
+	cfg.car_t_aicd_rate = 0.0;
+	check( near( PhysiIO::compute_aicd_rate( cfg, 1.0 ), 0.0 ),
+	       "AICD rate is 0.0 when car_t_aicd_rate = 0" );
+	cfg.car_t_aicd_rate = 0.002;
+	cfg.car_t_aicd_half_max = 0.6;
+	check( near( PhysiIO::compute_aicd_rate( cfg, 0.0 ), 0.0 ),
+	       "AICD rate is 0.0 at exhaustion = 0" );
+	check( near( PhysiIO::compute_aicd_rate( cfg, 0.6 ), 0.001 ),
+	       "AICD rate is half-maximal at exhaustion = K" );
+	check( PhysiIO::compute_aicd_rate( cfg, 1.0 ) > 0.0014,
+	       "AICD rate approaches max (> 70%) at exhaustion = 1.0" );
+
+	// 7. Timed drug dosing windows
+	check( PhysiIO::is_in_dose_window( 500.0, 0.0, -1.0 ),
+	       "Continuous window (end < 0) is active at t = 500" );
+	check( !PhysiIO::is_in_dose_window( 100.0, 360.0, -1.0 ),
+	       "Delayed window (start = 360) is inactive at t = 100" );
+	check( PhysiIO::is_in_dose_window( 400.0, 360.0, 600.0 ),
+	       "Bounded window [360, 600] is active at t = 400" );
+	check( !PhysiIO::is_in_dose_window( 650.0, 360.0, 600.0 ),
+	       "Bounded window [360, 600] is inactive at t = 650" );
+
 	if( g_failures == 0 )
 	{
 		std::cout << "\nALL C++ UNIT TESTS PASSED" << std::endl;

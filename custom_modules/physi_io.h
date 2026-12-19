@@ -51,6 +51,8 @@ struct PairConfig
 	double anti_pd1_half_max;
 	double anti_pd1_hill_coefficient;
 	double anti_pd1_global_concentration;
+	double anti_pd1_dose_start_min;
+	double anti_pd1_dose_end_min; // < 0 means continuous
 
 	// v0.2: Cytokine feedback (IFN-gamma adaptive PD-L1 + IL-2 proliferation boost)
 	bool cytokine_feedback_enabled;
@@ -70,6 +72,12 @@ struct PairConfig
 	double bite_half_max;
 	double bite_hill_coefficient;
 	double bite_global_concentration;
+	double bite_dose_start_min;
+	double bite_dose_end_min; // < 0 means continuous
+
+	// v0.4: Exhaustion-induced CAR-T attrition (AICD)
+	double car_t_aicd_rate;
+	double car_t_aicd_half_max;
 
 	// CAR-T attack and exhaustion kinetics
 	double car_t_base_attack_rate;
@@ -127,6 +135,8 @@ double compute_target_recognition( const PairConfig& cfg, double antigen_a, doub
 double compute_bite_bridging( const PairConfig& cfg, double bite_conc );
 double compute_effector_potency( const PairConfig& cfg, double exhaustion );
 double compute_effective_pd_l1( const PairConfig& cfg, double pd_l1_level, double anti_pd1_conc );
+double compute_aicd_rate( const PairConfig& cfg, double exhaustion );
+bool is_in_dose_window( double current_time, double start_min, double end_min );
 
 // PhysiCell cell hooks
 void target_phenotype_function( PhysiCell::Cell* pCell, PhysiCell::Phenotype& phenotype, double dt );

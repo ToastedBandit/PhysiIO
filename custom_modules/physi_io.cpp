@@ -236,7 +236,9 @@ void sync_target_immunogenicities( PhysiCell::Cell* pCell, double antigen_a, dou
 			if( b.cfg.bite_enabled )
 			{
 				double local_bite = sample_local_density( pCell, b.idx_bite );
-				double bite_conc = std::max( local_bite, b.cfg.bite_global_concentration );
+				double global_bite = is_in_dose_window( PhysiCell::PhysiCell_globals.current_time,
+					b.cfg.bite_dose_start_min, b.cfg.bite_dose_end_min ) ? b.cfg.bite_global_concentration : 0.0;
+				double bite_conc = std::max( local_bite, global_bite );
 				recog *= compute_bite_bridging( b.cfg, bite_conc );
 			}
 			pCell->phenotype.cell_interactions.immunogenicities[b.effector_def_index] = recog;
@@ -279,6 +281,8 @@ PairConfig::PairConfig()
 	, anti_pd1_half_max( 0.5 )
 	, anti_pd1_hill_coefficient( 2.0 )
 	, anti_pd1_global_concentration( 0.0 )
+	, anti_pd1_dose_start_min( 0.0 )
+	, anti_pd1_dose_end_min( -1.0 )
 	, cytokine_feedback_enabled( false )
 	, ifn_gamma_substrate_name( "ifn_gamma" )
 	, il2_substrate_name( "il2" )
@@ -294,6 +298,10 @@ PairConfig::PairConfig()
 	, bite_half_max( 0.5 )
 	, bite_hill_coefficient( 2.0 )
 	, bite_global_concentration( 0.0 )
+	, bite_dose_start_min( 0.0 )
+	, bite_dose_end_min( -1.0 )
+	, car_t_aicd_rate( 0.0 )
+	, car_t_aicd_half_max( 0.60 )
 	, car_t_base_attack_rate( 0.25 )
 	, car_t_base_damage_rate( 1.0 )
 	, tumor_damage_kill_threshold( 5.0 )
@@ -362,6 +370,8 @@ PairConfig load_config_from_parameters( void )
 	cfg.anti_pd1_half_max = std::max( 1e-6, get_double_param( "anti_pd1_half_max", cfg.anti_pd1_half_max ) );
 	cfg.anti_pd1_hill_coefficient = std::max( 1e-3, get_double_param( "anti_pd1_hill_coefficient", cfg.anti_pd1_hill_coefficient ) );
 	cfg.anti_pd1_global_concentration = std::max( 0.0, get_double_param( "anti_pd1_global_concentration", cfg.anti_pd1_global_concentration ) );
+	cfg.anti_pd1_dose_start_min = get_double_param( "anti_pd1_dose_start_min", cfg.anti_pd1_dose_start_min );
+	cfg.anti_pd1_dose_end_min = get_double_param( "anti_pd1_dose_end_min", cfg.anti_pd1_dose_end_min );
 
 	// Cytokine feedback (IFN-gamma / IL-2)
 	cfg.cytokine_feedback_enabled = get_bool_param( "cytokine_feedback_enabled", cfg.cytokine_feedback_enabled );
@@ -381,6 +391,12 @@ PairConfig load_config_from_parameters( void )
 	cfg.bite_half_max = std::max( 1e-6, get_double_param( "bite_half_max", cfg.bite_half_max ) );
 	cfg.bite_hill_coefficient = std::max( 1e-3, get_double_param( "bite_hill_coefficient", cfg.bite_hill_coefficient ) );
 	cfg.bite_global_concentration = std::max( 0.0, get_double_param( "bite_global_concentration", cfg.bite_global_concentration ) );
+	cfg.bite_dose_start_min = get_double_param( "bite_dose_start_min", cfg.bite_dose_start_min );
+	cfg.bite_dose_end_min = get_double_param( "bite_dose_end_min", cfg.bite_dose_end_min );
+
+	// v0.4: Exhaustion-induced CAR-T attrition (AICD)
+	cfg.car_t_aicd_rate = std::max( 0.0, get_double_param( "car_t_aicd_rate", cfg.car_t_aicd_rate ) );
+	cfg.car_t_aicd_half_max = std::max( 1e-6, get_double_param( "car_t_aicd_half_max", cfg.car_t_aicd_half_max ) );
 
 	// CAR-T attack, exhaustion, and clonal expansion
 	cfg.car_t_base_attack_rate = std::max( 0.0, get_double_param( "car_t_base_attack_rate", cfg.car_t_base_attack_rate ) );
@@ -470,6 +486,27 @@ double compute_effective_pd_l1( const PairConfig& cfg, double pd_l1_level, doubl
 	return pdl1 * inhibition;
 }
 
+double compute_aicd_rate( const PairConfig& cfg, double exhaustion )
+{
+	if( cfg.car_t_aicd_rate <= 0.0 )
+	{ return 0.0; }
+	double e = clamp_unit( exhaustion );
+	if( e <= 0.0 )
+	{ return 0.0; }
+	double e2 = e * e;
+	double k2 = cfg.car_t_aicd_half_max * cfg.car_t_aicd_half_max;
+	return cfg.car_t_aicd_rate * ( e2 / ( k2 + e2 ) );
+}
+
+bool is_in_dose_window( double current_time, double start_min, double end_min )
+{
+	if( current_time < start_min )
+	{ return false; }
+	if( end_min >= 0.0 && current_time > end_min )
+	{ return false; }
+	return true;
+}
+
 void clear_pairs( void )
 {
 	g_bindings.clear();
@@ -555,7 +592,10 @@ bool register_pair( int target_def_index, int effector_def_index, const PairConf
 	{
 		g_bindings.push_back( binding );
 	}
-	g_default_config = binding.cfg;
+	if( g_bindings.size() == 1 )
+	{
+		g_default_config = binding.cfg;
+	}
 
 	ensure_all_custom_variables( binding.cfg );
 
@@ -819,18 +859,22 @@ void effector_custom_rule( PhysiCell::Cell* pCell, PhysiCell::Phenotype& phenoty
 		if( cfg.bite_enabled )
 		{
 			double local_bite = sample_local_density( pTarget, pB->idx_bite );
-			double bite_conc = std::max( local_bite, cfg.bite_global_concentration );
+			double global_bite = is_in_dose_window( PhysiCell::PhysiCell_globals.current_time,
+				cfg.bite_dose_start_min, cfg.bite_dose_end_min ) ? cfg.bite_global_concentration : 0.0;
+			double bite_conc = std::max( local_bite, global_bite );
 			target_recognition *= compute_bite_bridging( cfg, bite_conc );
 		}
 
-		// v0.2: Checkpoint blockade (PD-1 / PD-L1 + anti-PD-1 Hill inhibition)
+		// v0.2/v0.4: Checkpoint blockade (PD-1 / PD-L1 + timed anti-PD-1 Hill inhibition)
 		double eff_pd_l1 = 0.0;
 		if( cfg.checkpoint_enabled )
 		{
 			int idx_pdl1 = pTarget->custom_data.find_variable_index( "pd_l1_level" );
 			double target_pdl1 = (idx_pdl1 != -1) ? clamp_unit( pTarget->custom_data[idx_pdl1] ) : 0.0;
 			double local_anti_pd1 = sample_local_density( pCell, pB->idx_anti_pd1 );
-			double anti_pd1_conc = std::max( local_anti_pd1, cfg.anti_pd1_global_concentration );
+			double global_anti_pd1 = is_in_dose_window( PhysiCell::PhysiCell_globals.current_time,
+				cfg.anti_pd1_dose_start_min, cfg.anti_pd1_dose_end_min ) ? cfg.anti_pd1_global_concentration : 0.0;
+			double anti_pd1_conc = std::max( local_anti_pd1, global_anti_pd1 );
 			eff_pd_l1 = compute_effective_pd_l1( cfg, target_pdl1, anti_pd1_conc );
 		}
 
@@ -967,6 +1011,18 @@ void effector_phenotype_function( PhysiCell::Cell* pCell, PhysiCell::Phenotype& 
 	}
 
 	phenotype.cycle.data.transition_rate( 0, 0 ) = raw_rate * prolif_scale;
+
+	// v0.4: Exhaustion-induced CAR-T attrition (AICD)
+	if( cfg.car_t_aicd_rate > 0.0 )
+	{
+		int apoptosis_idx = phenotype.death.find_death_model_index( PhysiCell::PhysiCell_constants::apoptosis_death_model );
+		if( apoptosis_idx != -1 )
+		{
+			PhysiCell::Cell_Definition* pCD = PhysiCell::cell_definitions_by_index[pB->effector_def_index];
+			double base_death = (pCD != NULL) ? pCD->phenotype.death.rates[apoptosis_idx] : 0.0;
+			phenotype.death.rates[apoptosis_idx] = base_death + compute_aicd_rate( cfg, exhaustion );
+		}
+	}
 }
 
 void effector_division_function( PhysiCell::Cell* pParent, PhysiCell::Cell* pDaughter )

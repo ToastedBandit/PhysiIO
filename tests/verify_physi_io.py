@@ -98,6 +98,7 @@ def summarize_snapshot(snap):
     types = snap["cell_types"]
     tumor_id = types["tumor_cell"]
     car_t_id = types["car_t_cell"]
+    bystander_id = types.get("healthy_bystander", None)
 
     idx_pos = labels["position"]
     idx_type = labels["cell_type"]
@@ -113,6 +114,7 @@ def summarize_snapshot(snap):
     live_tumor_antigens = []
     live_tumor_antigens_b = []
     live_tumor_pdl1 = []
+    live_bystander_count = 0
     dead_tumor_count = 0
     car_t_exhaustions = []
     car_t_kills = []
@@ -150,6 +152,8 @@ def summarize_snapshot(snap):
                     if check_unit(vp):
                         has_invalid_values = True
                     live_tumor_pdl1.append(vp)
+        elif bystander_id is not None and ctype == bystander_id and not is_dead:
+            live_bystander_count += 1
         elif ctype == car_t_id and not is_dead:
             exh = cell[idx_exhaustion]
             kills = cell[idx_kills]
@@ -176,6 +180,7 @@ def summarize_snapshot(snap):
     return {
         "time": snap["time"],
         "live_tumor_count": len(live_tumor_antigens),
+        "live_bystander_count": live_bystander_count,
         "dead_tumor_count": dead_tumor_count,
         "mean_tumor_antigen": statistics.mean(live_tumor_antigens) if live_tumor_antigens else float("nan"),
         "mean_tumor_antigen_b": statistics.mean(live_tumor_antigens_b) if live_tumor_antigens_b else float("nan"),
@@ -418,6 +423,60 @@ def main():
             omp_threads=4,
         )
 
+        print("Running Scenario J (Multi-pair 3-cell-type bystander sparing: single-target vs AND-gate)...")
+        bystander_xml = project_dir / "config" / "PhysiCell_settings_bystander.xml"
+        bys_init, _, bys_single_final = run_simulation(
+            physicell_root,
+            bystander_xml,
+            overrides={"dual_target_enabled": False},
+            work_dir=tmp_path / "bystander_single",
+            omp_threads=1,
+        )
+        _, _, bys_and_final = run_simulation(
+            physicell_root,
+            bystander_xml,
+            overrides={"dual_target_enabled": True, "dual_target_logic": "and_min"},
+            work_dir=tmp_path / "bystander_and",
+            omp_threads=1,
+        )
+
+        print("Running Scenario K (CAR-T AICD attrition + delayed BiTE dosing window)...")
+        aicd_common = {
+            "checkpoint_enabled": True,
+            "tumor_pd_l1_mean": 0.90,
+            "tumor_pd_l1_std": 0.0,
+            "tumor_antigen_mean": 0.75,
+            "tumor_antigen_std": 0.10,
+        }
+        _, _, aicd_off = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**aicd_common, "car_t_aicd_rate": 0.0},
+            work_dir=tmp_path / "aicd_off",
+            omp_threads=1,
+        )
+        _, _, aicd_on = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**aicd_common, "car_t_aicd_rate": 0.004},
+            work_dir=tmp_path / "aicd_on",
+            omp_threads=1,
+        )
+        _, timed_bite_series, timed_bite_final = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={
+                "bite_enabled": True,
+                "bite_global_concentration": 2.0,
+                "bite_dose_start_min": 360.0,
+                "tumor_antigen_mean": 0.85,
+                "tumor_antigen_std": 0.05,
+                "antigen_mutation_probability": 0.0,
+            },
+            work_dir=tmp_path / "timed_bite",
+            omp_threads=1,
+        )
+
     # --- Test 1: Antigen escape ---
     antigen_drop = base_init["mean_tumor_antigen"] - base_final["mean_tumor_antigen"]
     t1_pass = (
@@ -595,7 +654,39 @@ def main():
         f"kills = {int(round(s3d_final['total_car_t_kills']))}"
     )
 
-    print(f"\nOverall: {'ALL 10 TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")
+    # --- Test 11: Multi-pair 3-cell-type bystander sparing ---
+    t11_pass = (
+        bys_single_final["live_bystander_count"] < bys_init["live_bystander_count"] * 0.6
+        and bys_and_final["live_bystander_count"] >= bys_init["live_bystander_count"]
+        and bys_and_final["live_tumor_count"] < 15
+    )
+    all_passed = all_passed and t11_pass
+    print(
+        f"\n[{'PASS' if t11_pass else 'FAIL'}] Test 11 (Multi-pair 3-cell-type bystander sparing):\n"
+        f"  Single-target (off-tumor toxicity): tumor = {bys_single_final['live_tumor_count']}, "
+        f"healthy bystander = {bys_init['live_bystander_count']} -> {bys_single_final['live_bystander_count']}\n"
+        f"  AND-gate (selective killing):       tumor = {bys_and_final['live_tumor_count']}, "
+        f"healthy bystander = {bys_init['live_bystander_count']} -> {bys_and_final['live_bystander_count']}"
+    )
+
+    # --- Test 12: CAR-T AICD attrition & delayed BiTE dosing window ---
+    mid_bite = [s for s in timed_bite_series if abs(s["time"] - 360.0) < 1e-3]
+    kills_at_360 = mid_bite[0]["total_car_t_kills"] if mid_bite else float("nan")
+    t12_pass = (
+        aicd_on["live_car_t_count"] < aicd_off["live_car_t_count"]
+        and kills_at_360 == 0.0
+        and timed_bite_final["total_car_t_kills"] > 30
+    )
+    all_passed = all_passed and t12_pass
+    print(
+        f"\n[{'PASS' if t12_pass else 'FAIL'}] Test 12 (CAR-T AICD attrition & timed BiTE dosing):\n"
+        f"  AICD contraction (PD-L1-high): live CAR-T = {aicd_off['live_car_t_count']} (AICD=0) -> "
+        f"{aicd_on['live_car_t_count']} (AICD=0.004)\n"
+        f"  Delayed BiTE (start=360 min):  kills at t=360 = {int(round(kills_at_360))}, "
+        f"kills at t=720 = {int(round(timed_bite_final['total_car_t_kills']))}"
+    )
+
+    print(f"\nOverall: {'ALL 12 TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")
     sys.exit(0 if all_passed else 1)
 
 

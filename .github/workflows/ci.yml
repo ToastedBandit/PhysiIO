@@ -37,6 +37,6 @@ jobs:
             physi_io.o BioFVM_*.o PhysiCell_*.o pugixml.o -o test_physi_io_unit
           ./test_physi_io_unit
 
-      - name: Run 10-test end-to-end verification suite
+      - name: Run end-to-end verification suite
         working-directory: PhysiCell
         run: python3 user_projects/PhysiIO/tests/verify_physi_io.py

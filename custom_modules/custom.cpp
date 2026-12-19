@@ -27,10 +27,28 @@ void create_cell_types( void )
 	setup_signal_behavior_dictionaries();
 	setup_cell_rules();
 
-	// Configure and register the per-pair PhysiIO library
+	// Configure and register the primary (target, effector) pair
 	PhysiIO::clear_pairs();
 	PhysiIO::PairConfig cfg = PhysiIO::load_config_from_parameters();
 	PhysiIO::register_pair( cfg );
+
+	// Optional v0.4 multi-pair showcase: bind healthy_bystander if defined in XML
+	if( find_cell_definition( "healthy_bystander" ) != NULL )
+	{
+		PhysiIO::PairConfig bystander_cfg = cfg;
+		bystander_cfg.target_cell_name = "healthy_bystander";
+		if( parameters.doubles.find_index( "bystander_antigen_mean" ) != -1 )
+		{ bystander_cfg.tumor_antigen_mean = parameters.doubles( "bystander_antigen_mean" ); }
+		if( parameters.doubles.find_index( "bystander_antigen_std" ) != -1 )
+		{ bystander_cfg.tumor_antigen_std = parameters.doubles( "bystander_antigen_std" ); }
+		if( parameters.doubles.find_index( "bystander_antigen_b_mean" ) != -1 )
+		{ bystander_cfg.tumor_antigen_b_mean = parameters.doubles( "bystander_antigen_b_mean" ); }
+		if( parameters.doubles.find_index( "bystander_antigen_b_std" ) != -1 )
+		{ bystander_cfg.tumor_antigen_b_std = parameters.doubles( "bystander_antigen_b_std" ); }
+		bystander_cfg.antigen_mutation_probability = 0.0;
+		bystander_cfg.antigen_b_mutation_probability = 0.0;
+		PhysiIO::register_pair( "healthy_bystander", cfg.effector_cell_name, bystander_cfg );
+	}
 
 	display_cell_definitions( std::cout );
 }
@@ -45,6 +63,7 @@ void setup_tissue( void )
 	const PhysiIO::PairConfig& cfg = PhysiIO::get_config();
 	Cell_Definition* pTargetDef = find_cell_definition( cfg.target_cell_name );
 	Cell_Definition* pEffectorDef = find_cell_definition( cfg.effector_cell_name );
+	Cell_Definition* pBystanderDef = find_cell_definition( "healthy_bystander" );
 
 	const double two_pi = 6.28318530717958647692;
 	int n_tumor = parameters.ints( "number_of_tumor_cells" );
@@ -116,6 +135,37 @@ void setup_tissue( void )
 			Cell* pC = create_cell( *pEffectorDef );
 			pC->assign_position( pos );
 			PhysiIO::initialize_effector_cell( pC );
+		}
+	}
+
+	if( pBystanderDef != NULL && parameters.ints.find_index( "number_of_bystander_cells" ) != -1 )
+	{
+		int n_bystander = parameters.ints( "number_of_bystander_cells" );
+		std::cout << "Placing " << n_bystander << " " << pBystanderDef->name << " cells..." << std::endl;
+		for( int n = 0; n < n_bystander; n++ )
+		{
+			std::vector<double> pos = { 0.0, 0.0, 0.0 };
+			if( is_2d )
+			{
+				double r = car_t_outer * std::sqrt( UniformRandom() );
+				double theta = two_pi * UniformRandom();
+				pos[0] = r * std::cos( theta );
+				pos[1] = r * std::sin( theta );
+			}
+			else
+			{
+				double r = car_t_outer * std::cbrt( UniformRandom() );
+				double theta = two_pi * UniformRandom();
+				double cos_phi = 2.0 * UniformRandom() - 1.0;
+				double sin_phi = std::sqrt( std::max( 0.0, 1.0 - cos_phi * cos_phi ) );
+				pos[0] = r * sin_phi * std::cos( theta );
+				pos[1] = r * sin_phi * std::sin( theta );
+				pos[2] = r * cos_phi;
+			}
+
+			Cell* pC = create_cell( *pBystanderDef );
+			pC->assign_position( pos );
+			PhysiIO::initialize_target_cell( pC );
 		}
 	}
 
