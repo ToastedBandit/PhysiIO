@@ -196,7 +196,53 @@ def summarize_snapshot(snap):
     }
 
 
-def run_simulation(physicell_root: Path, base_xml: Path, overrides: dict, work_dir: Path, omp_threads: int = 1):
+def validate_studio_xml_presets(config_dir: Path):
+    """Validate all XML presets for PhysiCell Studio compatibility and MultiCellDS custom_data alignment."""
+    xml_files = sorted(config_dir.glob("PhysiCell_settings*.xml"))
+    if not xml_files:
+        return False, ["No PhysiCell_settings*.xml files found"]
+
+    errors = []
+    for xml_path in xml_files:
+        try:
+            root = ET.parse(xml_path).getroot()
+        except ET.ParseError as exc:
+            errors.append(f"{xml_path.name}: XML parse error: {exc}")
+            continue
+
+        # 1. Check <user_parameters> attributes
+        up = root.find("./user_parameters")
+        if up is None:
+            errors.append(f"{xml_path.name}: missing <user_parameters>")
+        else:
+            for child in up:
+                if child.attrib.get("type") not in ("double", "int", "bool", "string"):
+                    errors.append(f"{xml_path.name}: invalid type on <{child.tag}>")
+                if "units" not in child.attrib or "description" not in child.attrib:
+                    errors.append(f"{xml_path.name}: missing units/description on <{child.tag}>")
+
+        # 2. Check <Dirichlet_options> on every microenvironment variable
+        for var in root.findall("./microenvironment_setup/variable"):
+            if var.find("./Dirichlet_options") is None:
+                errors.append(f"{xml_path.name}: variable '{var.attrib.get('name')}' missing <Dirichlet_options>")
+
+        # 3. Check <advanced_chemotaxis> and consistent <custom_data> order across all cell definitions
+        expected_custom_order = None
+        for cd in root.findall("./cell_definitions/cell_definition"):
+            cname = cd.attrib.get("name", "?")
+            if cd.find("./phenotype/motility/options/advanced_chemotaxis") is None:
+                errors.append(f"{xml_path.name}: cell_definition '{cname}' missing <advanced_chemotaxis>")
+            cdata = cd.find("./custom_data")
+            order = [c.tag for c in cdata] if cdata is not None else []
+            if expected_custom_order is None:
+                expected_custom_order = order
+            elif order != expected_custom_order:
+                errors.append(f"{xml_path.name}: cell_definition '{cname}' custom_data order mismatch: {order} != {expected_custom_order}")
+
+    return (len(errors) == 0), errors
+
+
+def run_simulation(physicell_root: Path, base_xml: Path, overrides: dict, work_dir: Path, omp_threads: int = 1, substrate_ic_overrides: dict = None):
     """Write a modified XML config into work_dir, run ./project, and return snapshot summaries."""
     out_dir = work_dir / "output"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -224,6 +270,14 @@ def run_simulation(physicell_root: Path, base_xml: Path, overrides: dict, work_d
             node.text = "true" if val else "false"
         else:
             node.text = str(val)
+
+    if substrate_ic_overrides:
+        for sub_name, ic_val in substrate_ic_overrides.items():
+            var = root.find(f"./microenvironment_setup/variable[@name='{sub_name}']")
+            if var is None:
+                raise KeyError(f"Substrate '{sub_name}' not found in {base_xml}")
+            var.find("./initial_condition").text = str(ic_val)
+            var.find("./physical_parameter_set/decay_rate").text = "0.0"
 
     cfg_path = work_dir / "PhysiCell_settings.xml"
     tree.write(cfg_path, encoding="utf-8")
@@ -477,6 +531,16 @@ def main():
             omp_threads=1,
         )
 
+        print("Running Scenario L (BioFVM diffusing anti_pd1 substrate rescue, global_concentration=0)...")
+        _, _, biofvm_anti_pd1 = run_simulation(
+            physicell_root,
+            base_xml,
+            overrides={**cp_common, "anti_pd1_global_concentration": 0.0},
+            work_dir=tmp_path / "biofvm_anti_pd1",
+            omp_threads=1,
+            substrate_ic_overrides={"anti_pd1": 3.0},
+        )
+
     # --- Test 1: Antigen escape ---
     antigen_drop = base_init["mean_tumor_antigen"] - base_final["mean_tumor_antigen"]
     t1_pass = (
@@ -686,7 +750,29 @@ def main():
         f"kills at t=720 = {int(round(timed_bite_final['total_car_t_kills']))}"
     )
 
-    print(f"\nOverall: {'ALL 12 TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")
+    # --- Test 13: BioFVM diffusing anti_pd1 substrate sampling ---
+    t13_pass = (
+        biofvm_anti_pd1["mean_car_t_exhaustion"] < pdl1_untreated["mean_car_t_exhaustion"] - 0.10
+        and biofvm_anti_pd1["live_tumor_count"] < pdl1_untreated["live_tumor_count"]
+    )
+    all_passed = all_passed and t13_pass
+    print(
+        f"\n[{'PASS' if t13_pass else 'FAIL'}] Test 13 (BioFVM diffusing anti_pd1 substrate sampling):\n"
+        f"  Untreated PD-L1-high:     live tumor = {pdl1_untreated['live_tumor_count']}, "
+        f"mean exhaustion = {pdl1_untreated['mean_car_t_exhaustion']:.4f}\n"
+        f"  BioFVM anti_pd1 (IC=3.0): live tumor = {biofvm_anti_pd1['live_tumor_count']}, "
+        f"mean exhaustion = {biofvm_anti_pd1['mean_car_t_exhaustion']:.4f}"
+    )
+
+    # --- Test 14: XML & PhysiCell Studio schema validation ---
+    t14_pass, xml_errors = validate_studio_xml_presets(project_dir / "config")
+    all_passed = all_passed and t14_pass
+    print(
+        f"\n[{'PASS' if t14_pass else 'FAIL'}] Test 14 (XML & PhysiCell Studio schema check across all presets):\n"
+        + ("  All XML presets valid (user_parameters, Dirichlet_options, advanced_chemotaxis, custom_data alignment)" if t14_pass else "  Errors: " + "; ".join(xml_errors))
+    )
+
+    print(f"\nOverall: {'ALL TESTS PASSED' if all_passed else 'ONE OR MORE TESTS FAILED'}")
     sys.exit(0 if all_passed else 1)
 
 

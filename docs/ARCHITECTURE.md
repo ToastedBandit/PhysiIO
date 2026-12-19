@@ -1,15 +1,16 @@
-# PhysiIO Architecture & Integration Guide (`v0.2`)
+# PhysiIO Architecture & Integration Guide (`v0.4`)
 
-This document describes how `PhysiIO` integrates with PhysiCell's update loop as a reusable user project and template, how per-pair `(target, effector)` binding works, and how OpenMP thread safety is enforced.
+This document describes how `PhysiIO` integrates with PhysiCell's update loop as a reusable user project and template, how per-pair `(target, effector)` binding works, and how OpenMP thread safety and MultiCellDS alignment are enforced.
 
 ---
 
 ## 1. Per-Pair `(target, effector)` Registry
 
-`PhysiIO` stores interaction configurations in an internal registry of `PairBinding` entries keyed by `(target_type_id, effector_type_id)`. Each binding holds its own `PairConfig` plus pre-resolved BioFVM substrate indices (`ifn_gamma`, `il2`, `anti_pd1`).
+`PhysiIO` stores interaction configurations in an internal registry of `PairBinding` entries keyed by `(target_type_id, effector_type_id)`. Each binding holds its own `PairConfig` plus pre-resolved BioFVM substrate indices (`ifn_gamma`, `il2`, `anti_pd1`, `bite`).
 
-- Registering multiple pairs in one simulation (e.g., `bcma_car_t` and `gprc5d_car_t` both targeting `myeloma_plasma_cell`) works out of the box:
-  - `target_phenotype_function` iterates over all bindings matching `pCell->type` and writes each effector's `immunogenicities[effector_def_index]` independently.
+- Registering multiple pairs in one simulation (e.g., `bcma_car_t` + `gprc5d_car_t` targeting `myeloma_plasma_cell`, or `car_t_cell` targeting both `tumor_cell` and `healthy_bystander`) works out of the box:
+  - `initialize_target_cell` resolves Antigen A, Antigen B, and PD-L1 distributions across all bindings targeting that cell type and syncs `immunogenicities[effector_def_index]` for every bound effector.
+  - `target_phenotype_function` iterates over all bindings matching `pCell->type`, updates each effector's `immunogenicities` independently, runs adaptive `ifn_gamma` PD-L1 upregulation if any bound pair enables cytokine feedback, and checks fallback lethal damage against the minimum `tumor_damage_kill_threshold`.
   - `effector_custom_rule` resolves the exact `(pTarget->type, pCell->type)` binding during an active attack and updates every bound target's `attack_rates[target_def_index]`.
 - Because `g_bindings` is populated once during `create_cell_types()` and read-only during simulation, concurrent lookups inside OpenMP parallel loops are lock-free and race-free.
 
@@ -17,26 +18,30 @@ This document describes how `PhysiIO` integrates with PhysiCell's update loop as
 
 ## 2. Execution Order & Single-Scaled Recognition
 
-1. **Diffusion (`dt_diffusion = 0.01 min`):** BioFVM updates `chemokine`, `ifn_gamma`, `il2`, and `anti_pd1`.
+1. **Diffusion (`dt_diffusion = 0.01 min`):** BioFVM updates `chemokine`, `ifn_gamma`, `il2`, `anti_pd1` (and optional `bite`).
 2. **Phenotype (`dt_phenotype = 6.0 min`):**
-   - `target_phenotype_function`: updates `immunogenicities` via `compute_target_recognition(cfg, A, B)` (linear or Hill, single-target or `OR`-gate), applies optional `ifn_gamma`-driven PD-L1 adaptive upregulation, and runs a fallback lethal-damage check.
-   - `effector_phenotype_function`: computes `(base + activation_boost * activation + il2_boost * hill(il2)) * (1 - exhaustion)` and writes `cycle.data.transition_rate(0, 0)`.
+   - `target_phenotype_function`: computes `compute_target_recognition(cfg, A, B)` (linear or Hill; single-target, `or_max`, `or_prob`, `and_min`, or `and_prod`), multiplies by `compute_bite_bridging` if `bite_enabled`, writes `immunogenicities`, applies optional `ifn_gamma`-driven PD-L1 adaptive upregulation, and runs a fallback lethal-damage check.
+   - `effector_phenotype_function`: computes `(base + activation_boost * activation + il2_boost * hill(il2)) * (1 - exhaustion)` for `cycle.data.transition_rate(0, 0)`, and adds exhaustion-driven AICD apoptosis `compute_aicd_rate(cfg, exhaustion)` when `car_t_aicd_rate > 0`.
    - Serial cell division: `target_division_function` applies independent heritable downregulation to Antigen A and Antigen B; `effector_division_function` resets daughter `kill_count = 0` while preserving `exhaustion` and `activation`.
 3. **Mechanics (`dt_mechanics = 0.1 min`):**
    - `effector_custom_rule` runs before `standard_cell_cell_interactions`:
-     - Computes effective PD-L1 (`pd_l1 / (1 + (anti_pd1 / IC50)^n)`), scales `attack_damage_rate` by potency and PD-L1 suppression (no second antigen multiplication), updates sustained-attack exhaustion/activation, toggles `ifn_gamma` / `il2` secretion, and credits lethal kills atomically inside `#pragma omp critical(physi_io_kill)`.
+     - Computes effective PD-L1 (`pd_l1 / (1 + (anti_pd1 / IC50)^n)`, combining local BioFVM `anti_pd1` with the timed `anti_pd1_global_concentration` window).
+     - Scales `attack_damage_rate` by effector potency and PD-L1 suppression (no second antigen multiplication), updates sustained-attack exhaustion/activation, toggles `ifn_gamma` / `il2` secretion, and credits lethal kills atomically inside `#pragma omp critical(physi_io_kill)`.
    - `standard_cell_cell_interactions` runs next, evaluating attack initiation (`attack_rate * immunogenicity * dt`), delivering damage via `Cell::attack_cell`, and calling `end_attack` when a target dies.
 
 ---
 
-## 3. OpenMP Thread Safety
+## 3. 2D & 3D Scene Support
 
-- `cell_integrity.damage` is read-only during the `custom_cell_rule` parallel loop (`Cell::attack_cell` mutates `damage` in the subsequent `standard_cell_cell_interactions` parallel loop).
-- Both `pTarget->phenotype.death.dead == false` and `pTarget->start_death(apoptosis_idx)` execute inside `#pragma omp critical(physi_io_kill)`, preventing unsynchronized reads/writes on `dead` and guaranteeing that concurrent attackers never double-count a kill.
-- Verified with `omp_num_threads = 4` in `tests/verify_physi_io.py` (Test 4).
+`custom_modules/custom.cpp` checks `default_microenvironment_options.simulate_2D`:
+- When `true`, tumor and CAR-T cells are placed uniformly in a 2D disk / annulus.
+- When `false`, cells are placed uniformly in a 3D sphere / spherical shell (used by `config/PhysiCell_settings_3D_spheroid.xml`).
+- If `healthy_bystander` is declared in XML (e.g., `config/PhysiCell_settings_bystander.xml`), `custom.cpp` automatically binds it as a second `PhysiIO` pair and spawns `number_of_bystander_cells`.
 
 ---
 
-## 4. MultiCellDS v2 `custom_data` Alignment
+## 4. OpenMP Thread Safety & MultiCellDS Alignment
 
-`register_pair(...)` ensures all seven custom variables (`antigen_level`, `antigen_b_level`, `pd_l1_level`, `exhaustion`, `kill_count`, `effective_attack_rate`, `activation`) exist in identical order on `cell_defaults` and every cell definition so `save_PhysiCell_to_MultiCellDS_v2` exports every variable cleanly for all cells.
+- `cell_integrity.damage` is read-only during the `custom_cell_rule` parallel loop (`Cell::attack_cell` mutates `damage` in the subsequent `standard_cell_cell_interactions` parallel loop).
+- Both `pTarget->phenotype.death.dead == false` and `pTarget->start_death(apoptosis_idx)` execute inside `#pragma omp critical(physi_io_kill)`, preventing unsynchronized reads/writes on `dead` and guaranteeing that concurrent attackers never double-count a kill.
+- `register_pair(...)` ensures all seven custom variables (`antigen_level`, `antigen_b_level`, `pd_l1_level`, `exhaustion`, `kill_count`, `effective_attack_rate`, `activation`) exist in identical order on `cell_defaults` and every cell definition so `save_PhysiCell_to_MultiCellDS_v2` exports every variable cleanly for all cells.

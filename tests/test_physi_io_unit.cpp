@@ -132,6 +132,15 @@ int main()
 	check( !PhysiIO::is_in_dose_window( 650.0, 360.0, 600.0 ),
 	       "Bounded window [360, 600] is inactive at t = 650" );
 
+	// 8. Single-target isolation & registry sanity
+	cfg.dual_target_enabled = false;
+	cfg.use_hill_antigen_recognition = false;
+	check( near( PhysiIO::compute_target_recognition( cfg, 0.0, 0.9 ), 0.0 ),
+	       "Single-target mode ignores Antigen B when dual_target_enabled = false" );
+	PhysiIO::clear_pairs();
+	check( PhysiIO::pair_count() == 0 && PhysiIO::find_pair_config( 0, 1 ) == NULL,
+	       "clear_pairs() resets registry to empty" );
+
 	if( g_failures == 0 )
 	{
 		std::cout << "\nALL C++ UNIT TESTS PASSED" << std::endl;

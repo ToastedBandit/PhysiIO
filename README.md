@@ -6,8 +6,8 @@ A reusable, library-first **immuno-oncology user project and template** for [Phy
 
 Built with **zero core-engine edits** (`core/`, `BioFVM/`, and the root `Makefile` remain untouched), `PhysiIO` drops cleanly into `user_projects/` via `make load PROJ=PhysiIO` and is architected around **per-pair `(target, effector)` binding** under `namespace PhysiIO` so a single simulation can register multiple distinct effector/target pairs.
 
-![PhysiIO v0.2 summary: antigen escape, CAR-T clonal expansion, dual-target escape resistance, and anti-PD-1 checkpoint rescue](docs/assets/v0.2_summary.png)
-*Left: CAR-T clears high-antigen tumor cells while antigen-low escape clones survive (blue vs. gray control; red = mean antigen). Center: Antigen engagement drives a 2.3x CAR-T clonal expansion wave (purple vs. flat gray control) alongside progressive exhaustion (orange). Right: v0.2 tandem OR-gate CAR-T clears Antigen-A-low escape tumors (translucent teal vs. dashed slate), and anti-PD-1 rescues exhaustion and tumor clearance against PD-L1-high tumors (dashed green with open diamonds vs. dashed magenta).*
+![PhysiIO summary: antigen escape, CAR-T clonal expansion, dual-target escape resistance, and anti-PD-1 checkpoint rescue](docs/assets/v0.2_summary.png)
+*Left: CAR-T clears high-antigen tumor cells while antigen-low escape clones survive (blue vs. gray control; red = mean antigen). Center: Antigen engagement drives a 2.3x CAR-T clonal expansion wave (purple vs. flat gray control) alongside progressive exhaustion (orange). Right: Tandem OR-gate CAR-T clears Antigen-A-low escape tumors (translucent teal vs. dashed slate), and anti-PD-1 rescues exhaustion and tumor clearance against PD-L1-high tumors (dashed green with open diamonds vs. dashed magenta).*
 
 <p align="center">
   <img src="docs/assets/physi_io_demo.gif" alt="2D spatial simulation of CAR-T killing, exhaustion, and tumor antigen escape" width="460"/>
@@ -42,7 +42,7 @@ PhysiIO::initialize_effector_cell( pCarTCell );
 
 ## Biological Scope (`v0.4`)
 
-All v0.2/v0.3 modules are controlled by clean boolean toggles in `<user_parameters>`, so single-antigen behavior works out of the box.
+All optional immuno-oncology modules are controlled by clean boolean toggles in `<user_parameters>`, so single-antigen behavior works out of the box.
 
 ### 1. Tumor Population (Antigen Heterogeneity, Threshold Recognition & Escape)
 - **Custom variables:** `antigen_level` (Antigen A), `antigen_b_level` (Antigen B), and `pd_l1_level` $\in [0.0, 1.0]$.
@@ -97,8 +97,9 @@ PhysiIO/
 ├── docs/
 │   ├── ARCHITECTURE.md                             # Per-pair registry, OpenMP safety, MultiCellDS alignment
 │   └── assets/
-│       ├── v0.2_summary.png                        # 3-panel v0.2 summary figure
-│       └── physi_io_demo.gif                       # 2D spatial demo animation (< 500 KB)
+│       ├── v0.2_summary.png                        # 3-panel summary figure
+│       ├── v0.2_physiological.png                  # 5-day physiological debulking & relapse figure
+│       └── physi_io_demo.gif                       # 2D spatial demo animation (< 1 MB)
 ├── config/
 │   ├── PhysiCell_settings.xml                      # Fast 12-hour Accelerated Verification Regime (10 min saves)
 │   ├── PhysiCell_settings_physiological.xml        # 5-day physiological myeloma / CAR-T preset (60 min saves)
@@ -169,9 +170,11 @@ make reset && make data-cleanup
 ## Configuration Presets & Parameters
 
 > [!NOTE]
-> **Two Built-in Regimes:**
-> - [PhysiCell_settings.xml](config/PhysiCell_settings.xml) is an **Accelerated 12-Hour Verification Regime** (rapid division rate `0.0012 1/min`, `antigen_mutation_probability = 0.20`, representing rapid transcriptional downregulation / trogocytosis) tuned for fast CI verification (~1.5 s/run).
-> - [PhysiCell_settings_physiological.xml](config/PhysiCell_settings_physiological.xml) provides a **5-Day Physiological Myeloma / CAR-T Regime** (~41 h tumor doubling time, `antigen_mutation_probability = 0.02`, 40-minute cytotoxic synapse, `checkpoint_enabled = true`, `cytokine_feedback_enabled = true`).
+> **Built-in Presets (all PhysiCell Studio compatible):**
+> - [PhysiCell_settings.xml](config/PhysiCell_settings.xml) - **Accelerated 12-Hour Verification Regime** (rapid division rate `0.0012 1/min`, `antigen_mutation_probability = 0.20`, `10 min` saves) tuned for fast testing (~2 s/run).
+> - [PhysiCell_settings_physiological.xml](config/PhysiCell_settings_physiological.xml) - **5-Day Physiological Myeloma / CAR-T Regime** (~41 h tumor doubling time, `antigen_mutation_probability = 0.02`, 40-minute cytotoxic synapse, `checkpoint_enabled = true`, `cytokine_feedback_enabled = true`, `car_t_aicd_rate = 0.0004`, `60 min` saves).
+> - [PhysiCell_settings_3D_spheroid.xml](config/PhysiCell_settings_3D_spheroid.xml) - **3D Tumor-Spheroid Infiltration Benchmark** (outer CAR-T shell infiltrating a 3D tumor sphere).
+> - [PhysiCell_settings_bystander.xml](config/PhysiCell_settings_bystander.xml) - **3-Cell-Type Multi-Pair Bystander Sparing Showcase** (`tumor_cell` [A+, B+] + `healthy_bystander` [A+, B-] + `car_t_cell`).
 
 | Parameter | Verification Default | Physiological Preset | Description |
 | --- | --- | --- | --- |
@@ -179,7 +182,7 @@ make reset && make data-cleanup
 | `antigen_mutation_probability` | `0.20` | `0.02` | Per-division Antigen A downregulation probability |
 | `use_hill_antigen_recognition` | `true` | `true` | Toggle Hill threshold $A^n/(K^n+A^n)$ vs linear $A$ |
 | `antigen_hill_half_max` / `coeff` | `0.35` / `3.0` | `0.35` / `3.0` | Hill recognition threshold $K$ and steepness $n$ |
-| `dual_target_enabled` | `false` | `false` | Enable tandem CAR-T (`OR` gate on Antigen A & B) |
+| `dual_target_enabled` | `false` | `false` | Enable dual-target recognition (`OR` or `AND` gate on Antigen A & B) |
 | `dual_target_logic` | `or_max` | `or_max` | Logic gate: `or_max`, `or_prob`, `and_min`, or `and_prod` |
 | `bite_enabled` | `false` | `false` | Require BiTE drug concentration to bridge effector to target |
 | `bite_half_max` / `coeff` | `0.5` / `2.0` | `0.5` / `2.0` | BiTE Hill bridging IC50 and steepness |
@@ -224,6 +227,8 @@ The C++11 unit tests and end-to-end simulation verification suite run automatica
 | **10. 3D tumor-spheroid infiltration (`4 threads`)** | **PASS** | Zero NaNs; `max |z| = 103.8 um`; mean CAR-T radius `98.8 -> 38.4 um`; tumor `100 -> 27` (`95` kills) |
 | **11. Multi-pair 3-cell-type bystander sparing** | **PASS** | Single-target: bystander `60 -> 3` (off-tumor toxicity) vs AND-gate: tumor `0`, bystander `60 -> 65` |
 | **12. CAR-T AICD attrition & timed BiTE dosing** | **PASS** | AICD contraction: CAR-T `45 -> 4`; delayed BiTE (`start=360`): `0` kills at `t=360`, `207` kills at `t=720` |
+| **13. BioFVM diffusing `anti_pd1` substrate** | **PASS** | Spatial `anti_pd1` (`global=0.0`, BioFVM `IC=3.0`) rescues exhaustion & clears PD-L1-high tumor |
+| **14. XML & PhysiCell Studio schema check** | **PASS** | All 4 XML presets pass `<user_parameters>`, `<Dirichlet_options>`, `<advanced_chemotaxis>`, and `<custom_data>` alignment checks |
 
 ---
 
