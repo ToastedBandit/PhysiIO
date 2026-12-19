@@ -1,4 +1,4 @@
-# PhysiIO (`v0.9`)
+# PhysiIO (`v1.0`)
 
 [![PhysiIO CI](https://github.com/ToastedBandit/PhysiIO/actions/workflows/ci.yml/badge.svg)](https://github.com/ToastedBandit/PhysiIO/actions/workflows/ci.yml)
 
@@ -40,7 +40,7 @@ PhysiIO::initialize_effector_cell( pCarTCell );
 
 ---
 
-## Biological Scope (`v0.9`)
+## Biological Scope (`v1.0`)
 
 All optional immuno-oncology modules are controlled by clean boolean toggles in `<user_parameters>`, so single-antigen behavior works out of the box.
 
@@ -125,6 +125,10 @@ PhysiIO/
 │   ├── test_physi_io_unit.cpp                      # Standalone C++11 unit tests for kinetic functions
 │   └── verify_physi_io.py                          # Stdlib-only end-to-end verification suite (incl. 4-thread & 3D)
 ├── .github/workflows/ci.yml                        # GitHub Actions CI (compile, unit tests, verification suite)
+├── CITATION.cff                                    # Academic citation metadata (GitHub Cite widget)
+├── CONTRIBUTING.md                                 # Contributor & verification guidelines
+├── LICENSE                                         # BSD 3-Clause License
+├── CHANGELOG.md                                    # Version history (v0.1 -> v1.0)
 ├── main.cpp                                        # Standard PhysiCell entrypoint (make load compatible)
 └── Makefile                                        # Builds custom.o + physi_io.o
 ```
@@ -254,7 +258,7 @@ make reset && make data-cleanup
 
 The C++11 unit tests and end-to-end simulation verification suite run automatically in GitHub Actions CI (`seed = 42`, zero third-party Python dependencies):
 
-| Test | Status | v0.9 Metrics |
+| Test | Status | v1.0 Metrics |
 | --- | --- | --- |
 | **1. Antigen escape (1 thread)** | **PASS** | Live tumor: `120 -> 15`; mean `antigen_level`: `0.5218 -> 0.0000` (`delta = -0.5218`) |
 | **2. CAR-T exhaustion & clonal expansion** | **PASS** | Kills: `112`; CAR-T count: `40 -> 92` (`2.30x` vs control `42`); exhaustion: `0.0000 -> 0.3136 (mid) -> 0.2511`; `effective_attack_rate`: `-25.1%` |
@@ -276,6 +280,10 @@ The C++11 unit tests and end-to-end simulation verification suite run automatica
 | **18. PK bolus clearance vs repeat BiTE dosing** | **PASS** | Single bolus (`t1/2 = 30m`): `6` tumor (`116` kills) vs repeat bolus (`q60m`): `0` tumor (`120` kills) |
 
 ---
+
+## Contributing & Citation
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for code style, OpenMP safety, Studio XML schema requirements, and test commands.
+- **Citing PhysiIO:** Use GitHub's **Cite this repository** button or [CITATION.cff](CITATION.cff) to cite `PhysiIO` alongside PhysiCell (Ghaffarizadeh et al., *PLOS Computational Biology*, 2018).
 
 ## Development Note
 Built with AI coding assistance and verified end-to-end with the included testing suite.

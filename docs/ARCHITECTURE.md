@@ -1,4 +1,4 @@
-# PhysiIO Architecture & Integration Guide (`v0.9`)
+# PhysiIO Architecture & Integration Guide (`v1.0`)
 
 This document describes how `PhysiIO` integrates with PhysiCell's update loop as a reusable user project and template, how per-pair `(target, effector)` binding works, and how OpenMP thread safety and MultiCellDS alignment are enforced.
 

@@ -2,6 +2,12 @@
 
 All notable changes to `PhysiIO` are documented in this file.
 
+## v1.0
+- Feature-complete API freeze for the reusable `PhysiIO` user project and template (`namespace PhysiIO`).
+- Added `CITATION.cff` (CFF 1.2.0 academic citation metadata) and `CONTRIBUTING.md` (C++11, OpenMP, Studio XML, and testing guidelines).
+- Expanded `docs/PARAMETERS.md` with clinical PK half-life references (BiTE vs. IgG mAb) and sequential antigen-switch calibration notes.
+- Audited all documentation links, presets, and CI workflows for consistency.
+
 ## v0.9
 - Added **bolus + exponential clearance PK dosing** (`compute_pk_concentration`) across `anti_pd1`, `bite`, and `anti_tgf_beta` (`*_half_life_min`, `*_dose_interval_min`, `*_dose_start_min`, `*_dose_end_min`), using exact O(1) closed-form repeat-bolus superposition while preserving full backwards compatibility (`half_life_min <= 0` = square-wave window).
 - Added **parallel *in silico* virtual patient cohort runner** (`scripts/virtual_cohort.py`, stdlib-only `ProcessPoolExecutor`) sampling inter-patient heterogeneity in BCMA/GPRC5D expression, PD-L1 level, and escape propensity across 4 paired regimens, reporting CR / PR / ORR / SD-PD, exporting optional `.csv`, and rendering `docs/assets/virtual_cohort.png`.

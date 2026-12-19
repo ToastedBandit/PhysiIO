@@ -1,0 +1,39 @@
+cff-version: 1.2.0
+title: "PhysiIO: A Reusable Immuno-Oncology User Project and Template for PhysiCell"
+message: "If you use PhysiIO in your research, please cite this repository as well as PhysiCell (Ghaffarizadeh et al., 2018)."
+type: software
+authors:
+  - given-names: "Jordan"
+    family-names: "Wade"
+repository-code: "https://github.com/ToastedBandit/PhysiIO"
+license: BSD-3-Clause
+version: "1.0.0"
+date-released: "2026-12-19"
+keywords:
+  - PhysiCell
+  - agent-based-modeling
+  - immuno-oncology
+  - CAR-T
+  - antigen-escape
+  - checkpoint-blockade
+  - tumor-microenvironment
+  - computational-biology
+references:
+  - type: article
+    title: "PhysiCell: An open source physics-based cell simulator for 3-D multicellular systems"
+    authors:
+      - given-names: "Ahmadreza"
+        family-names: "Ghaffarizadeh"
+      - given-names: "Randy"
+        family-names: "Heiland"
+      - given-names: "Samuel H."
+        family-names: "Friedman"
+      - given-names: "Shannon M."
+        family-names: "Mumenthaler"
+      - given-names: "Paul"
+        family-names: "Macklin"
+    journal: "PLOS Computational Biology"
+    year: 2018
+    volume: 14
+    issue: 2
+    doi: "10.1371/journal.pcbi.1005991"

@@ -21,6 +21,8 @@ This document explicitly separates `PhysiIO`'s default parameters into three pro
 | `ifn_gamma` diffusion coefficient | `4500 um^2/min` (`~75 um^2/s`) | `2000 - 5000 um^2/min` | ~17 - 34 kDa homodimer cytokine diffusion in tissue |
 | `tgf_beta` diffusion coefficient | `3500 um^2/min` (`~58 um^2/s`) | `2000 - 4500 um^2/min` | ~25 kDa dimer diffusion in extracellular matrix |
 | `anti_pd1` diffusion coefficient | `1500 um^2/min` (`~25 um^2/s`) | `600 - 2000 um^2/min` | ~150 kDa IgG monoclonal antibody diffusion in solid tumor tissue |
+| BiTE systemic PK half-life (`bite_half_life_min`) | `-1` (disabled by default) | `~120 min` (`~2 h`, canonical BiTE e.g. blinatumomab) | Short serum half-life of non-Fc bispecific T-cell engagers (continuous infusion or frequent dosing) |
+| Anti-PD-1 / Anti-TGF-beta mAb PK half-life (`*_half_life_min`) | `-1` (disabled by default) | `~20,000 - 38,000 min` (`~14 - 27 days`) | Clinical IgG4/IgG1 mAb terminal clearance (e.g., pembrolizumab, nivolumab, fresolimumab) |
 
 ---
 
@@ -47,3 +49,4 @@ The following parameters operate on normalized `[0, 1]` internal states or relat
 | **BiTE bridging** | `bite_half_max`, `bite_hill_coefficient` | Bispecific antibody EC50 lysis curves |
 | **TGF-beta TME exclusion** | `tgf_beta_half_max`, `tgf_beta_motility_suppression`, `tgf_beta_potency_suppression` | 3D spheroid infiltration microscopy +/- exogenous TGF-beta / galunisertib |
 | **CAR-T AICD attrition** | `car_t_aicd_rate`, `car_t_aicd_half_max` | Repeat-challenge CAR-T persistence & viability curves |
+| **Sequential switch / re-infusion** | `car_t_reinfusion_time_min`, `car_t_reinfusion_count`, `car_t_reinfusion_effector_name` | Clinical relapse kinetics and multi-antigen salvage trials (e.g., BCMA -> GPRC5D in multiple myeloma) |
